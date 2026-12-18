@@ -8,7 +8,7 @@ const os = require('node:os');
 const path = require('node:path');
 const assert = require('node:assert');
 
-const PORT = 18099;
+const PORT = 18097;
 const base = `http://127.0.0.1:${PORT}`;
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'todaysign-v3-'));
 let passed = 0;
@@ -89,6 +89,15 @@ async function main() {
     ok('user deleted (or action endpoint differs - see log)', !(list2.items || []).some(u => u.name === 'Smoke User'));
 
 
+    // network check button regression (v2.1.2): force re-check, not 60s cache
+    const net1 = await (await fetch(base + '/todaysign/api/network?force=1', { headers: auth })).json();
+    ok('network check endpoint returns report', net1.ok === true && !!net1.checkedAt && Array.isArray(net1.checks));
+    await new Promise(r => setTimeout(r, 1100));
+    const net2 = await (await fetch(base + '/todaysign/api/network?force=1', { headers: auth })).json();
+    ok('forced network re-check is fresh (checkedAt advances)', net2.checkedAt > net1.checkedAt);
+    const appJs = await (await fetch(base + '/todaysign-assets/app.js')).text();
+    ok('check button wiring: force + loading feedback', appJs.includes('/api/network?force=1') && appJs.includes('Checking public address') && appJs.includes('Last checked:'));
+
     // themes + Persian language (v2.1.0)
     const controlsJs = await (await fetch(base + '/todaysign-assets/controls.js')).text();
     ok('theme engine: light/dark/ocean/forest/auto', ['light','dark','ocean','forest','auto'].every(t => controlsJs.includes("'"+t+"'")) && controlsJs.includes('prefers-color-scheme'));
@@ -104,7 +113,7 @@ async function main() {
   const { Manager, REPO } = createPanelUpdates();
   ok('update repo defaults to illay0569/todaysign-panel-vpn', REPO === 'illay0569/todaysign-panel-vpn');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'todaysign-upd-'));
-  const mgr = new Manager({ current: '2.1.1', entry: path.join(__dirname, '..', 'index.js'), dataDir: dir,
+  const mgr = new Manager({ current: '2.1.2', entry: path.join(__dirname, '..', 'index.js'), dataDir: dir,
     fetchRelease: async () => ({ tag_name: 'v2.2.0', draft: false, prerelease: false, assets: [] }) });
   await mgr.check(true);
   const st = mgr.status();

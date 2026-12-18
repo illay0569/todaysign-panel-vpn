@@ -673,8 +673,9 @@ function updateTodaysignOverview(data) {
   }
   todaysignSet('protocolCount', grouped.size + ' Connection type');
 }
+let todaysignNetworkLoading = false;
 function updateTodaysignNetwork(report) {
-  if (!report) return;
+  if (!report || todaysignNetworkLoading) return;
   todaysignSet('networkState', {pending:'Waiting for check',ok:'Server check OK',warning:'Needs check',error:'Problem with the public address'}[report.state] || '—');
   todaysignSet('networkSummary', report.message || '');
   todaysignSet('networkEndpoint', report.endpoint || 'Not set yet');
@@ -688,17 +689,31 @@ function updateTodaysignNetwork(report) {
     }
   }
 }
-let todaysignNetworkLoading = false;
 async function refreshTodaysignNetwork() {
-  if (todaysignNetworkLoading || navigator.onLine === false) return;
-  todaysignNetworkLoading = true;
+  if (todaysignNetworkLoading) return;
   const button = document.getElementById('checkNetwork');
-  if (button) button.disabled = true;
+  if (navigator.onLine === false) { todaysignSet('networkSummary', 'You are offline; reconnect and try the check again.'); return; }
+  todaysignNetworkLoading = true;
+  const originalLabel = button ? button.textContent : '';
+  if (button) { button.disabled = true; button.classList.add('busy'); button.textContent = 'Checking…'; }
+  todaysignSet('networkState', 'Checking…');
+  todaysignSet('networkSummary', 'Checking public address and connection…');
   try {
     const prefix = '/' + (location.pathname.split('/').filter(Boolean)[0] || 'todaysign');
-    updateTodaysignNetwork(await todaysignRequestJson(prefix + '/api/network', {timeoutMs:30000}));
-  } catch (_) { todaysignSet('networkSummary', 'Report not received; check the connection and try again.'); }
-  finally { todaysignNetworkLoading = false; if (button) button.disabled = false; }
+    const report = await todaysignRequestJson(prefix + '/api/network?force=1', {timeoutMs:45000});
+    todaysignNetworkLoading = false;
+    updateTodaysignNetwork(report);
+    const when = report.checkedAt ? new Date(report.checkedAt).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', second:'2-digit'}) : '';
+    if (when) todaysignSet('networkSummary', (report.message || '') + ' Last checked: ' + when);
+    showToast('Connection check finished.');
+  } catch (error) {
+    todaysignSet('networkState', 'Check failed');
+    todaysignSet('networkSummary', 'Check failed: ' + (error.message || 'Report not received; check the connection and try again.'));
+    showToast('Connection check failed.');
+  } finally {
+    todaysignNetworkLoading = false;
+    if (button) { button.disabled = false; button.classList.remove('busy'); button.textContent = originalLabel || 'Check address and connection'; }
+  }
 }
 document.getElementById('checkNetwork')?.addEventListener('click', refreshTodaysignNetwork);
 function todaysignTraffic(data) {

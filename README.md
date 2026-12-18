@@ -1,4 +1,4 @@
-# Today Sign Panel — VPN App UI (v2.1.1)
+# Today Sign Panel — VPN App UI (v2.1.2)
 
 Single-port multi-protocol proxy panel with the **Today Sign VPN app UI**
 (off-white `#F5F2EC`, white cards, black pill buttons, Earth visual, clean English).
@@ -11,7 +11,7 @@ behavior is kept; only the UI layer was replaced (embedded assets in `index.js`,
 source in `assets/`, re-embedded with `npm run build:assets`) and UI text translated
 to English.
 
-## In-panel update (v2.1.1)
+## In-panel update (v2.1.2)
 
 The panel's **Update** button is enabled by default and checks
 [`illay0569/todaysign-panel-vpn`](https://github.com/illay0569/todaysign-panel-vpn)

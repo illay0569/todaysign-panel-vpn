@@ -155,13 +155,13 @@ function createNetworkSupport({ axios, Logger }) {
     }
     proof(challenge) { return crypto.createHmac('sha256', this.secret).update(challenge).digest('hex'); }
     snapshot() { return this.result; }
-    async check(name, engines = {}) {
+    async check(name, engines = {}, force = false) {
       const config = this.config;
       let url;
       try { url = origin(config, name); } catch {}
       const key = url?.origin || String(name);
       if (this.pending?.key === key) return this.pending.promise;
-      if (this.result.endpoint === key && Date.now() - Date.parse(this.result.checkedAt) < 60000) return this.result;
+      if (!force && this.result.endpoint === key && Date.now() - Date.parse(this.result.checkedAt) < 60000) return this.result;
       const run = async () => {
         const checks = [];
         const add = (id, state, message, extra = {}) => checks.push({id,state,message,...extra});
