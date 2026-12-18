@@ -254,3 +254,9 @@ dialog::backdrop{background:rgba(30,26,18,.45)}
   .mob-link{font-size:9px}
   .summary-counters span,.summary-counters small{font-size:11px}
 }
+
+/* VLESS Encryption toggle (v2.2.0) */
+.vless-enc-toggle{display:flex;gap:10px;align-items:flex-start;margin-top:14px;cursor:pointer}
+.vless-enc-toggle input{margin-top:3px;width:18px;height:18px;accent-color:#111;flex:none}
+.vless-enc-toggle strong{display:block;font-size:14px}
+.vless-enc-toggle small{display:block;color:var(--muted);font-size:13px;line-height:1.5;margin-top:2px}

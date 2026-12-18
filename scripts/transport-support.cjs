@@ -1,6 +1,7 @@
 function createTransportSupport({ Logger }) {
   const fs = require('fs'), path = require('path'), net = require('net');
   const { spawn, execFile } = require('child_process');
+  const crypto = require('crypto');
   const variants = [
     ['vless','xhttp',false,'vlessXhttpStream','stream-up'],
     ['vless','httpupgrade',false,'vlessHttpUpgrade'],
@@ -27,11 +28,19 @@ function createTransportSupport({ Logger }) {
       const name = type, wsHost = g.customWsHost || (tls ? g.tlsOpt.wsHost : host);
       const alpn = [transport === 'grpc' || (transport==='xhttp'&&tls) ? 'h2' : 'http/1.1'];
       const password = protocol === 'shadowsocks' ? (g.state.shadowsocksPassword || g.state.uuid) : g.state.uuid;
+      // VLESS Encryption (mlkem768x25519plus) for plain/no-TLS VLESS only:
+      // current Xray clients refuse plain VLESS to a public address. TLS
+      // variants keep encryption=none (TLS already protects them and
+      // sing-box clients keep working). The sing-box outbound below stays
+      // plain on purpose: sing-box has no VLESS Encryption support, and
+      // the gateway still accepts plain VLESS for those clients.
+      const vlessEncryption = protocol === 'vless' && !tls && g.config.vlessEncryption !== false && g.config.vlessEncryptionActive !== false && typeof g.state.vlessEncryption === 'string' && g.state.vlessEncryption.startsWith('mlkem768x25519plus.') ? g.state.vlessEncryption : '';
       const ob = {type:protocol,tag:name,server:host,server_port:g.port,connect_timeout:'8s'};
       const clash = {name,type:protocol === 'shadowsocks'?'ss':protocol,server:host,port:g.port,udp:true};
       if (['vless','vmess'].includes(protocol)) { ob.uuid=g.state.uuid;clash.uuid=g.state.uuid; }
       else { ob.password=password;clash.password=password; }
       if (protocol === 'vmess') { ob.security='auto';ob.alter_id=0;clash.cipher='auto';clash.alterId=0; }
+      if (vlessEncryption) clash.encryption = vlessEncryption;
       if (tls) {
         ob.tls={...g._sbTls(),alpn};g._clashTls(clash,protocol==='trojan'?'sni':'servername');clash.alpn=alpn;
       } else clash.tls=false;
@@ -53,13 +62,13 @@ function createTransportSupport({ Logger }) {
         delete clash.network;delete clash['ws-opts'];delete clash.tls;clash.cipher='aes-256-gcm';clash.plugin='v2ray-plugin';
         clash['plugin-opts']={mode:'websocket',tls:false,host:wsHost,path:g.wsPath,mux:false};
       } else {
-        const q=new URLSearchParams({...(protocol==='vless'?{encryption:'none'}:{}),security:tls?'tls':'none',type:transport});
+        const q=new URLSearchParams({...(protocol==='vless'?{encryption:vlessEncryption||'none'}:{}),security:tls?'tls':'none',type:transport});
         if (tls) {q.set('sni',g.tlsOpt.sni);q.set('alpn',alpn.join(','));if(g.tlsOpt.fp)q.set('fp',g.tlsOpt.fp);if(g.insecure){q.set('insecure','1');q.set('allowInsecure','1');}}
         if (transport==='grpc') {q.set('serviceName',g.grpcService);q.set('mode','gun');}
         else {q.set('host',wsHost);q.set('path',transport==='ws'?uriWsPath:g.wsPath);if(transport==='xhttp')q.set('mode',mode);}
         uri=protocol+'://'+encodeURIComponent(password)+'@'+address+':'+g.port+'?'+q+'#'+encodeURIComponent(name);
       }
-      result.push({name,type,protocol,transport,tls,mode,label:type,compat:true,uri,
+      result.push({name,type,protocol,transport,tls,mode,label:type,compat:true,uri,vlessEncryption:!!vlessEncryption,
         clash: transport==='httpupgrade'||transport==='xhttp'||(protocol==='trojan'&&!tls)?null:clash,
         singboxOutbound:transport==='xhttp'?undefined:[ob],
         singboxJson:transport==='xhttp'?undefined:JSON.stringify([ob],null,2)});
@@ -150,6 +159,167 @@ function createTransportSupport({ Logger }) {
     cleanup() {if(this.process){this.process.removeAllListeners('exit');this.process.removeAllListeners('error');this.process.on('error',()=>{});this.process.kill();this.process=null;}for(const s of this.sockets)s.destroy();for(const s of this.servers)s.close();this.servers=[];this.config.transportState.grpc=0;this.config.transportState.xhttp=0;}
     stop() {this.stopped=true;clearTimeout(this.retry);this.cleanup();}
   }
-  return {nodes,forClient,tlsFrontend,Bridge,variants};
+
+  // ---- VLESS Encryption (mlkem768x25519plus) ----
+  // Server half: settings.decryption on an Xray VLESS inbound.
+  // Client half: encryption=... in share links / outbound user encryption.
+  // `xray vlessenc` prints an X25519-auth pair and an ML-KEM-768-auth pair;
+  // we use the X25519-auth pair (short links/QR; the per-connection
+  // ephemeral exchange is ML-KEM-768 + X25519 either way).
+  const vlessEncDecryptionRe = /^mlkem768x25519plus\.(native|xorpub|random)\.(\d+)s\.([A-Za-z0-9_-]{40,})$/;
+  const vlessEncEncryptionRe = /^mlkem768x25519plus\.(native|xorpub|random)\.(0rtt|1rtt)\.([A-Za-z0-9_-]{40,})$/;
+  function validVlessEncPair(decryption, encryption) {
+    const d = vlessEncDecryptionRe.exec(String(decryption || ''));
+    const e = vlessEncEncryptionRe.exec(String(encryption || ''));
+    return !!(d && e && d[1] === e[1]);
+  }
+  function parseVlessEncOutput(text) {
+    const decryptions = [...String(text || '').matchAll(/"decryption":\s*"([^"]+)"/g)].map(m => m[1]);
+    const encryptions = [...String(text || '').matchAll(/"encryption":\s*"([^"]+)"/g)].map(m => m[1]);
+    for (let i = 0; i < Math.min(decryptions.length, encryptions.length); i++) {
+      if (validVlessEncPair(decryptions[i], encryptions[i])) return { decryption: decryptions[i], encryption: encryptions[i] };
+    }
+    return null;
+  }
+  function generateVlessEncPair() {
+    // Same shape as `xray vlessenc` X25519-auth output, for hosts where the
+    // Xray binary is not downloaded yet / too old to have vlessenc.
+    const kp = crypto.generateKeyPairSync('x25519');
+    const priv = kp.privateKey.export({ type: 'pkcs8', format: 'der' }).subarray(-32).toString('base64url');
+    const pub = kp.publicKey.export({ type: 'spki', format: 'der' }).subarray(-32).toString('base64url');
+    return {
+      decryption: 'mlkem768x25519plus.native.600s.' + priv,
+      encryption: 'mlkem768x25519plus.native.0rtt.' + pub
+    };
+  }
+  // Local Xray process that terminates VLESS Encryption. The gateway cannot
+  // sniff an encrypted stream (no plaintext UUID), so unidentified streams
+  // are relayed here; this inbound decrypts, then routing sends each user
+  // back into the gateway as plain VLESS with that user's UUID, so the
+  // existing per-user quota/metering/permitted checks and the sing-box
+  // egress route all still apply. sing-box itself has no VLESS Encryption
+  // support, which is why this leg runs on Xray.
+  class VlessDecryptor {
+    constructor(config, gateway, stateManager) {
+      this.config = config; this.gateway = gateway; this.stateManager = stateManager;
+      this.process = null; this.port = 0; this.signature = ''; this.stopped = false;
+      this.building = false; this.rebuildAgain = false;
+    }
+    accounts() {
+      const state = this.stateManager.state;
+      const list = [{ id: 'shared', uuid: state.uuid }];
+      const manager = this.config.userManager;
+      if (manager && !manager.loadError) {
+        for (const u of manager.users) {
+          if (!u.archivedAt && u.protocols.includes('vless')) list.push({ id: u.id, uuid: u.uuid });
+        }
+      }
+      return list.filter(a => a.uuid);
+    }
+    buildConfig(port, reentryPort) {
+      const accounts = this.accounts();
+      return {
+        log: { loglevel: 'warning' },
+        inbounds: [{
+          tag: 'vless-encryption-in', listen: '127.0.0.1', port, protocol: 'vless',
+          settings: {
+            clients: accounts.map(a => ({ id: a.uuid, email: a.id, level: 0 })),
+            decryption: this.stateManager.state.vlessDecryption
+          },
+          streamSettings: { network: 'tcp', security: 'none' }
+        }],
+        outbounds: [
+          ...accounts.map(a => ({
+            tag: 'to-gateway-' + a.id, protocol: 'vless',
+            settings: { vnext: [{ address: '127.0.0.1', port: reentryPort, users: [{ id: a.uuid, encryption: 'none', level: 0 }] }] },
+            streamSettings: { network: 'tcp', security: 'none' }
+          })),
+          { tag: 'block', protocol: 'blackhole' }
+        ],
+        routing: {
+          domainStrategy: 'AsIs',
+          rules: accounts.map(a => ({ type: 'field', user: [a.id], outboundTag: 'to-gateway-' + a.id }))
+        }
+      };
+    }
+    currentSignature(reentryPort) {
+      return JSON.stringify([this.stateManager.state.vlessDecryption, reentryPort, this.accounts()]);
+    }
+    async start() {
+      if (this.stopped || this.building) { this.rebuildAgain = true; return !!this.process; }
+      this.building = true;
+      try {
+        const reentryPort = await this.gateway.ensureReentryPort();
+        const signature = this.currentSignature(reentryPort);
+        if (this.process && signature === this.signature) return true;
+        const port = await freePort(); // new port each rebuild; old process retires after a grace period so live connections survive user changes
+        const cfg = this.buildConfig(port, reentryPort);
+        this.file = path.join(this.config.paths.dataDir, 'vless-decryptor.json');
+        fs.writeFileSync(this.file, JSON.stringify(cfg), { mode: 0o600 });
+        try { fs.chmodSync(this.file, 0o600); } catch {}
+        await new Promise((resolve, reject) => execFile(this.config.paths.xrayBin, ['run', '-test', '-c', this.file], { windowsHide: true, timeout: 15000, maxBuffer: 262144 }, error => error ? reject(error) : resolve()));
+        const old = this.process;
+        const child = spawn(this.config.paths.xrayBin, ['run', '-c', this.file], { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
+        child.stderr.on('data', () => {});
+        let failed = false;
+        child.once('error', () => { failed = true; });
+        child.once('exit', () => {
+          failed = true;
+          if (this.process === child) {
+            this.process = null; this.signature = '';
+            this.config.vlessEncryptionActive = false;
+            if (this.gateway.ports) this.gateway.ports.vlessDecryptor = 0;
+            if (!this.stopped && this.config.vlessEncryption !== false) {
+              Logger.warn('VLESS Encryption engine stopped; plain links are served until it restarts.');
+              clearTimeout(this.retry); this.retry = setTimeout(() => this.start(), 5000); this.retry.unref();
+            }
+          }
+        });
+        const deadline = Date.now() + 10000;
+        let ready = false;
+        while (!ready && !failed && Date.now() < deadline) {
+          ready = await new Promise(resolve => { const s = net.connect(port, '127.0.0.1'); const done = v => { s.destroy(); resolve(v); }; s.setTimeout(300, () => done(false)); s.once('connect', () => done(true)); s.once('error', () => done(false)); });
+          if (!ready) await new Promise(r => setTimeout(r, 50));
+        }
+        if (!ready) { try { child.kill(); } catch {} throw new Error('VLESS Encryption listener did not become ready'); }
+        this.process = child; this.port = port; this.signature = signature;
+        if (this.gateway.ports) this.gateway.ports.vlessDecryptor = port;
+        this.config.vlessEncryptionActive = true;
+        if (old && old !== child) {
+          // Stale accounts in the old process cannot pass the gateway
+          // re-entry checks, so it is safe to let live connections finish.
+          this.retired = this.retired || new Set(); this.retired.add(old);
+          const timer = setTimeout(() => { this.retired.delete(old); try { old.kill(); } catch {} }, 10 * 60000);
+          timer.unref();
+        }
+        Logger.success('VLESS Encryption (mlkem768x25519plus) ready for plain VLESS configs.');
+        return true;
+      } catch (error) {
+        this.config.vlessEncryptionActive = false;
+        if (this.gateway.ports) this.gateway.ports.vlessDecryptor = 0;
+        Logger.warn('VLESS Encryption unavailable (' + String(error.message || error).split('\n')[0] + '); serving plain VLESS links. Check the Xray-core version (needs >= 25.9.5).');
+        return false;
+      } finally {
+        this.building = false;
+        if (this.rebuildAgain && !this.stopped) { this.rebuildAgain = false; setImmediate(() => this.start()); }
+      }
+    }
+    schedule() {
+      if (this.stopped) return;
+      clearTimeout(this.scheduleTimer);
+      this.scheduleTimer = setTimeout(() => this.start(), 300);
+      this.scheduleTimer.unref();
+    }
+    stop() {
+      this.stopped = true;
+      clearTimeout(this.retry); clearTimeout(this.scheduleTimer);
+      if (this.process) { try { this.process.kill(); } catch {} this.process = null; }
+      for (const old of this.retired || []) { try { old.kill(); } catch {} }
+      this.retired = new Set();
+      this.signature = ''; this.config.vlessEncryptionActive = false;
+      if (this.gateway.ports) this.gateway.ports.vlessDecryptor = 0;
+    }
+  }
+  return {nodes,forClient,tlsFrontend,Bridge,variants,VlessDecryptor,validVlessEncPair,parseVlessEncOutput,generateVlessEncPair};
 }
 module.exports = createTransportSupport;

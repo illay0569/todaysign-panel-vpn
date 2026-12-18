@@ -79,6 +79,31 @@ async function main() {
     const infoBody = await info.text();
     ok('browser subscription info page (English, earth)', infoBody.includes('subscription-shell') && infoBody.includes('earth.jpg') && infoBody.includes('Your subscription'));
 
+    // VLESS Encryption (v2.2.0): default on for plain VLESS, settings toggle
+    const vlessLinks = decoded.split('\n').filter(l => l.startsWith('vless://'));
+    ok('plain VLESS subscription links carry VLESS Encryption', vlessLinks.length > 0 && vlessLinks.every(l => l.includes('encryption=mlkem768x25519plus.')));
+    const encStatus = await (await fetch(base + '/todaysign/api/settings/vless-encryption', { headers: auth })).json();
+    ok('vless encryption status enabled+active by default', encStatus.enabled === true && encStatus.active === true);
+    const setEnc = async enabled => (await fetch(base + '/todaysign/api/settings/vless-encryption', {
+      method: 'POST', headers: { ...auth, 'Content-Type': 'application/json', 'X-todaysign-Req': '1' },
+      body: JSON.stringify({ enabled })
+    })).json();
+    const fetchVless = async () => {
+      const body = await (await fetch(base + subUrl.pathname + subUrl.search, { headers: { 'User-Agent': 'v2rayNG/1.8' } })).text();
+      return Buffer.from(body.trim(), 'base64').toString('utf8').split('\n').filter(l => l.startsWith('vless://'));
+    };
+    ok('toggle off applies', (await setEnc(false)).enabled === false);
+    ok('toggle off: subscription VLESS links are plain', (await fetchVless()).every(l => l.includes('encryption=none')));
+    const backOn = await setEnc(true);
+    ok('toggle on applies and decryptor active', backOn.enabled === true && backOn.active === true);
+    ok('toggle on: subscription VLESS links encrypted again', (await fetchVless()).every(l => l.includes('encryption=mlkem768x25519plus.')));
+    const clashYaml = await (await fetch(base + subUrl.pathname + '?format=clash', { headers: auth })).text();
+    ok('clash subscription carries encryption field', clashYaml.includes('encryption:') && clashYaml.includes('mlkem768x25519plus.'));
+    const singboxJson = await (await fetch(base + subUrl.pathname + '?format=singbox', { headers: auth })).text();
+    ok('sing-box subscription has no encryption field (unsupported there)', !singboxJson.includes('mlkem768x25519plus'));
+    const fragmentJson = await (await fetch(base + subUrl.pathname + '?format=fragment', { headers: auth })).text();
+    ok('xray fragment subscription carries encryption', fragmentJson.includes('mlkem768x25519plus.'));
+
     // delete user
     const del = await fetch(base + '/todaysign/api/users/' + user.id, {
       method: 'DELETE', headers: { ...auth, 'Content-Type': 'application/json', 'X-todaysign-Req': '1' },

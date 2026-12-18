@@ -1,4 +1,4 @@
-# Today Sign Panel — VPN App UI (v2.1.2)
+# Today Sign Panel — VPN App UI (v2.2.0)
 
 Single-port multi-protocol proxy panel with the **Today Sign VPN app UI**
 (off-white `#F5F2EC`, white cards, black pill buttons, Earth visual, clean English).
@@ -11,7 +11,7 @@ behavior is kept; only the UI layer was replaced (embedded assets in `index.js`,
 source in `assets/`, re-embedded with `npm run build:assets`) and UI text translated
 to English.
 
-## In-panel update (v2.1.2)
+## In-panel update (v2.2.0)
 
 The panel's **Update** button is enabled by default and checks
 [`illay0569/todaysign-panel-vpn`](https://github.com/illay0569/todaysign-panel-vpn)
@@ -51,6 +51,44 @@ Everything public shares **one TCP port**: `PORT` env (default `8080`).
 
 So a host that exposes exactly one port (or one HTTPS domain) is enough.
 
+
+## VLESS Encryption (v2.2.0)
+
+Current Xray clients refuse plain VLESS to a public address
+(`vless without TLS or other encryption is prohibited unless the server
+address is a private IP or domain`). Plain (no-TLS) VLESS configs therefore
+carry **VLESS Encryption** (`mlkem768x25519plus`) by default:
+
+- On first start the panel generates a keypair with the bundled Xray
+  binary (`xray vlessenc`, X25519 authentication; the per-connection
+  ephemeral exchange is ML-KEM-768 + X25519), or an equivalent Node
+  X25519 pair if the binary is unavailable. The pair is stored only in
+  the data directory (`state.json`, mode `0600`) and reused across
+  restarts/updates so issued links stay stable. It is never committed.
+  A fixed pair can be supplied with `VLESS_ENCRYPTION_DECRYPTION` /
+  `VLESS_ENCRYPTION_ENCRYPTION`.
+- Plain VLESS share links and base64/raw subscriptions carry
+  `encryption=<client string>`; Clash/mihomo YAML carries the
+  `encryption:` field (needs mihomo ≥ 1.19.14); the Xray fragment export
+  carries it in the outbound user. TLS VLESS configs are unchanged
+  (`encryption=none`, TLS already protects them).
+- Server side: sing-box has no VLESS Encryption support, so encrypted
+  streams are terminated by a local Xray inbound (`decryption`) and then
+  routed back into the gateway as plain VLESS per user — per-user
+  volume/time limits, traffic metering and the panel outbound (egress)
+  route keep applying exactly as for plain connections.
+- sing-box subscriptions keep the plain VLESS variant (sing-box cannot
+  do VLESS Encryption) and the server still accepts plain VLESS, so
+  sing-box apps keep working; only Xray/Clash links are encrypted. Be
+  aware plain VLESS therefore remains accepted for compatibility.
+- Toggle: **Available protocols → VLESS Encryption** in the panel
+  (applies immediately; refresh the subscription in the app afterwards),
+  or `ENABLE_VLESS_ENCRYPTION=false` in the environment (the env var
+  wins over the panel toggle). If the Xray engine cannot start (e.g. an
+  old pinned `XRAY_VERSION` < 25.9.5), the panel falls back to plain
+  links instead of advertising encryption it cannot decrypt. The
+  bundled Xray-core is pinned to 26.11.9 for this.
+
 ## Install
 
 Docker (one port, persistent volume):
@@ -76,7 +114,8 @@ npm ci --omit=dev && PORT=8080 todaysign_DATA_DIR=/var/lib/todaysign node index.
 
 Optional env: `SETUP_KEY` (require a key on first setup), `DOMAIN`,
 `PUBLIC_BASE_URL`, `FORCE_HTTPS=true`, `LINK_PORT`, `todaysign_DATA_DIR`,
-`todaysign_UPDATE_REPO` (see above).
+`todaysign_UPDATE_REPO` (see above), `ENABLE_VLESS_ENCRYPTION=false`
+(see VLESS Encryption above).
 
 ## Features (vs reference panel)
 
@@ -101,6 +140,9 @@ npm test            # smoke: boot on one port, setup/login, user CRUD,
                     # subscription base64+header, browser info page, earth asset
 npm run test:configs  # reference config-studio suite (needs todaysign_TEST_SINGBOX
                       # and todaysign_TEST_XRAY pointing at local core binaries)
+npm run test:vless    # VLESS Encryption unit tests; with todaysign_TEST_XRAY
+                      # and todaysign_TEST_SINGBOX set, also end-to-end traffic
+                      # through WS/HTTPUpgrade/gRPC/XHTTP with real cores
 ```
 
 ## License

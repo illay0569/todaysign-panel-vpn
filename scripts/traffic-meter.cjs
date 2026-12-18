@@ -1,6 +1,6 @@
 function createTrafficMeter({ Logger, platformName, now = Date.now, monotonic = () => require('perf_hooks').performance.now() }) {
   const fs = require('fs'), path = require('path');
-  const KEYS = ['VLESS-WS', 'VMess-WS', 'Trojan-WS', 'Shadowsocks-WS', 'VLESS-XHTTP', 'VLESS-HTTPUpgrade', 'VMess-HTTPUpgrade', 'Trojan-HTTPUpgrade', 'VLESS-gRPC', 'VMess-gRPC', 'Trojan-gRPC', 'Other'];
+  const KEYS = ['VLESS-WS', 'VMess-WS', 'Trojan-WS', 'Shadowsocks-WS', 'VLESS-XHTTP', 'VLESS-HTTPUpgrade', 'VMess-HTTPUpgrade', 'Trojan-HTTPUpgrade', 'VLESS-gRPC', 'VMess-gRPC', 'Trojan-gRPC', 'VLESS-Encryption', 'Other'];
   const GIB = 1024 * 1024 * 1024;
   const utcDay = (d = new Date(now())) => d.toISOString().slice(0, 10);
   const utcMonth = (d = new Date(now())) => d.toISOString().slice(0, 7);

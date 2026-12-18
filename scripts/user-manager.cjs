@@ -229,7 +229,8 @@ function createUserManagement({ LinkGenerator, Logger, TodaysignTraffic, ConfigS
     }
     start() {this.running=true;this.schedule();}
     schedule() {
-      this.revision++;if(!this.running||this.loadError||this.stopped){if(!this.loadError&&this.users.length)this.engine={status:'offline',message:'Data saved; the connection service is not active in this test run.'};return;}
+      this.revision++;
+      try { this.config.onUsersChanged?.(); } catch {}if(!this.running||this.loadError||this.stopped){if(!this.loadError&&this.users.length)this.engine={status:'offline',message:'Data saved; the connection service is not active in this test run.'};return;}
       if(this.users.some(u=>!u.archivedAt))this.engine={status:'applying',message:'Applying user connection settings…'};
       if(this.building){this.rebuildAgain=true;return;}
       this.scheduledAt ||= Date.now();

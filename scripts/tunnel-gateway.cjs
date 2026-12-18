@@ -98,7 +98,7 @@ function createTunnelGateway({ TodaysignTraffic }) {
       }
       return null;
     }
-    accept(stream, transport, tls = false, head = Buffer.alloc(0), accounts) {
+    accept(stream, transport, tls = false, head = Buffer.alloc(0), accounts, options = {}) {
       stream.on('error', () => stream.destroy());
       const timer = setTimeout(() => stream.destroy(), 10000); timer.unref();
       stream.once('close', () => clearTimeout(timer));
@@ -109,12 +109,58 @@ function createTunnelGateway({ TodaysignTraffic }) {
         initial = Buffer.concat([initial, chunk]);
         if (initial.length < 16) return;
         const target = this.identify(initial, candidates);
-        if (!target) { if (initial.length >= 58) stream.destroy(); return; }
+        if (!target) {
+          if (initial.length < 58) return;
+          // No plaintext protocol matched: this is a VLESS Encryption
+          // stream (ciphertext, no sniffable UUID) or garbage. Hand it to
+          // the local Xray decryptor, which authenticates and routes it
+          // back into accept() as plain VLESS via the re-entry listener.
+          stream.pause(); stream.removeListener('data', sniff); clearTimeout(timer);
+          if (options.decryptor !== false && this.config.vlessEncryptionActive && this.ports.vlessDecryptor) this.relayDecryptor(stream, initial);
+          else stream.destroy();
+          return;
+        }
         stream.pause(); stream.removeListener('data', sniff); clearTimeout(timer);
         this.relay(stream, initial, target, tls, transport);
       };
       stream.on('data', sniff);
       if (head.length) sniff(head);
+    }
+
+    relayDecryptor(stream, initial) {
+      const backend = net.connect({ port: this.ports.vlessDecryptor, host: '127.0.0.1', noDelay: true });
+      let closed = false;
+      const close = () => { if (closed) return; closed = true; stream.destroy(); backend.destroy(); };
+      stream.on('error', close); backend.on('error', close);
+      stream.once('close', close);
+      backend.once('close', () => { if (!backend.readableEnded) close(); });
+      backend.setTimeout(10000, close);
+      backend.once('connect', () => {
+        if (closed) return;
+        backend.setTimeout(0); backend.setNoDelay(true); backend.setKeepAlive(true, 10000);
+        // Not metered here: the decrypted stream re-enters the gateway and
+        // is metered/charged there, exactly like a plain connection.
+        backend.pipe(stream);
+        backend.write(initial); stream.pipe(backend); stream.resume();
+      });
+    }
+    ensureReentryPort() {
+      if (this.reentryPort) return Promise.resolve(this.reentryPort);
+      if (!this.reentryPromise) {
+        this.reentryPromise = new Promise((resolve, reject) => {
+          const server = net.createServer(socket => {
+            socket.setNoDelay(true); socket.setKeepAlive(true, 15000);
+            this.accept(socket, 'Encryption', false, Buffer.alloc(0), undefined, { decryptor: false });
+          });
+          server.once('error', reject);
+          server.listen(0, '127.0.0.1', () => {
+            this.reentryServer = server;
+            this.reentryPort = server.address().port;
+            resolve(this.reentryPort);
+          });
+        });
+      }
+      return this.reentryPromise;
     }
     handleUpgrade(req, socket, head) {
       let pathname;
@@ -147,13 +193,47 @@ function createTunnelGateway({ TodaysignTraffic }) {
         this.accept(socket, 'HTTPUpgrade', Boolean(req.socket.encrypted), head, accounts);
         return;
       }
-      this.wss.handleUpgrade(req, socket, head, ws => {
+      const handleWs = ws => {
         const stream = createWebSocketStream(ws, { highWaterMark: 65536 });
         this.watchHeartbeat(ws);
         stream.on('error', () => stream.destroy());
         ws.on('message', (_, binary) => { if (!binary) stream.destroy(); });
         this.accept(stream, 'WS', Boolean(req.socket.encrypted), earlyData, accounts);
-      });
+      };
+      if (earlyData.length) { this.wss.handleUpgrade(req, socket, head, handleWs); return; }
+      // Xray's HTTPUpgrade client sends a WebSocket-style handshake and then
+      // a raw stream (no WS frames), indistinguishable from WS until the
+      // first bytes arrive. Answer 101 ourselves, peek at the first chunk,
+      // then hand WS frames to the ws library or treat the socket as a raw
+      // HTTPUpgrade stream. (Panel WS links carry early data and take the
+      // unchanged path above.)
+      const digest = crypto.createHash('sha1')
+        .update(String(req.headers['sec-websocket-key']) + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11')
+        .digest('base64');
+      socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + digest + '\r\n\r\n');
+      let peeked = head && head.length ? Buffer.from(head) : Buffer.alloc(0);
+      const timer = setTimeout(() => socket.destroy(), 10000); timer.unref();
+      const decide = () => {
+        if (peeked.length < 2) return;
+        clearTimeout(timer);
+        socket.removeListener('data', onData);
+        const isFrame = (peeked[0] & 0x70) === 0 && [1, 2, 8, 9, 10].includes(peeked[0] & 0x0f) && (peeked[1] & 0x80) !== 0;
+        if (!isFrame) {
+          this.accept(socket, 'HTTPUpgrade', Boolean(req.socket.encrypted), peeked, accounts);
+          return;
+        }
+        try {
+          const WsClass = this.wss.options.WebSocket;
+          const ws = new WsClass(null, undefined, this.wss.options);
+          if (typeof ws.setSocket !== 'function') throw new Error('ws setSocket unavailable');
+          ws.setSocket(socket, peeked, { maxPayload: 1024 * 1024 });
+          handleWs(ws);
+        } catch { socket.destroy(); }
+      };
+      const onData = chunk => { peeked = Buffer.concat([peeked, chunk]); decide(); };
+      socket.on('error', () => { clearTimeout(timer); socket.destroy(); });
+      if (peeked.length >= 2) decide();
+      else socket.on('data', onData);
     }
     watchHeartbeat(ws) {
       let missed = 0, lastTick = performance.now();

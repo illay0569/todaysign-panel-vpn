@@ -1,6 +1,6 @@
 {
   "name": "todaysign-panel-vpn",
-  "version": "2.1.2",
+  "version": "2.2.0",
   "description": "Today Sign Panel (VPN app UI) - single-port multi-protocol proxy panel based on Todaysign-Panel core",
   "main": "index.js",
   "scripts": {
@@ -8,7 +8,8 @@
     "build:assets": "node scripts/sync-assets.cjs",
     "test:configs": "node scripts/test-config-studio.cjs",
     "test:updates": "node scripts/test-panel-updates.cjs",
-    "test": "node test/smoke.cjs"
+    "test": "node test/smoke.cjs",
+    "test:vless": "node test/vless-encryption.cjs"
   },
   "dependencies": {
     "axios": "^1.7.7",

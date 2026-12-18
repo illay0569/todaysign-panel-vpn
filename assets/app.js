@@ -550,7 +550,7 @@ document.addEventListener('DOMContentLoaded', () => {
 (function () {
   const $=id=>document.getElementById(id);
   const prefix='/' + (location.pathname.split('/').filter(Boolean)[0] || 'todaysign');
-  const names={'VLESS-WS':'VLESS WS','VMess-WS':'VMess WS','Trojan-WS':'Trojan WS','Shadowsocks-WS':'Shadowsocks WS','VMess-HTTPUpgrade':'VMess HTTPUpgrade','Trojan-HTTPUpgrade':'Trojan HTTPUpgrade','VLESS-gRPC':'VLESS gRPC','VLESS-XHTTP':'VLESS XHTTP','VLESS-HTTPUpgrade':'VLESS HTTPUpgrade',Other:'Other'};
+  const names={'VLESS-WS':'VLESS WS','VMess-WS':'VMess WS','Trojan-WS':'Trojan WS','Shadowsocks-WS':'Shadowsocks WS','VMess-HTTPUpgrade':'VMess HTTPUpgrade','Trojan-HTTPUpgrade':'Trojan HTTPUpgrade','VLESS-gRPC':'VLESS gRPC','VLESS-XHTTP':'VLESS XHTTP','VLESS-HTTPUpgrade':'VLESS HTTPUpgrade','VLESS-Encryption':'VLESS Encryption',Other:'Other'};
   const total=e=>(e?.up||0)+(e?.down||0);
   let loading=false,lastStamp=0;
   function render(d){
@@ -672,6 +672,16 @@ function updateTodaysignOverview(data) {
     if (!grouped.size) { const message = document.createElement('p'); message.className = 'muted'; message.textContent = 'No config available.'; protocolGrid.append(message); }
   }
   todaysignSet('protocolCount', grouped.size + ' Connection type');
+  const encToggle = document.getElementById('vlessEncryptionToggle');
+  if (encToggle && data.vlessEncryption) {
+    encToggle.checked = !!data.vlessEncryption.enabled;
+    encToggle.disabled = !!data.vlessEncryption.envForced;
+    todaysignSet('vlessEncryptionStatus', data.vlessEncryption.envForced
+      ? 'Fixed by the ENABLE_VLESS_ENCRYPTION environment variable on this host.'
+      : data.vlessEncryption.enabled
+        ? (data.vlessEncryption.active ? 'Active: plain VLESS links carry VLESS Encryption. Refresh the subscription in the app.' : 'On, but the Xray encryption engine is not running; plain links are served for now.')
+        : 'Off: plain VLESS links are served (current Xray apps may refuse them on a public address).');
+  }
 }
 let todaysignNetworkLoading = false;
 function updateTodaysignNetwork(report) {
@@ -716,6 +726,26 @@ async function refreshTodaysignNetwork() {
   }
 }
 document.getElementById('checkNetwork')?.addEventListener('click', refreshTodaysignNetwork);
+document.getElementById('vlessEncryptionToggle')?.addEventListener('change', async (event) => {
+  const toggle = event.target;
+  toggle.disabled = true;
+  try {
+    const prefix = '/' + (location.pathname.split('/').filter(Boolean)[0] || 'todaysign');
+    const result = await todaysignRequestJson(prefix + '/api/settings/vless-encryption', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-todaysign-Req': '1' },
+      body: JSON.stringify({ enabled: toggle.checked }), timeoutMs: 60000
+    });
+    toggle.checked = !!result.enabled;
+    todaysignSet('vlessEncryptionStatus', result.enabled
+      ? (result.active ? 'Active: plain VLESS links carry VLESS Encryption. Refresh the subscription in the app.' : 'On, but the Xray encryption engine is not running; plain links are served for now.')
+      : 'Off: plain VLESS links are served (current Xray apps may refuse them on a public address).');
+    showToast('Changes applied.');
+    if (typeof todaysignRefresh === 'function') todaysignRefresh();
+  } catch (error) {
+    toggle.checked = !toggle.checked;
+    showToast(error.message || 'Failed to load data.');
+  } finally { toggle.disabled = false; }
+});
 function todaysignTraffic(data) {
   if(!data?.ok||!data.live)return;
   todaysignValue('overviewUp',data.live.upBps,true);todaysignValue('overviewDown',data.live.downBps,true);
