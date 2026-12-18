@@ -238,7 +238,7 @@
     document.documentElement.setAttribute('data-theme', eff);
     document.body && document.body.setAttribute('data-theme', eff);
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', eff==='dark' ? '#121110' : eff==='ocean' ? '#EDF3F5' : eff==='forest' ? '#EFF3EC' : '#F5F2EC');
+    if (meta) meta.setAttribute('content', eff==='dark' ? '#080809' : eff==='ocean' ? '#EDF3F5' : eff==='forest' ? '#EFF3EC' : '#0B0B0D');
     document.querySelectorAll('.ts-theme-select').forEach(s => { s.value = theme; });
   }
   if (mq && mq.addEventListener) mq.addEventListener('change', applyTheme);

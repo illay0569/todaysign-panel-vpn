@@ -1,6 +1,6 @@
 {
   "name": "todaysign-panel-vpn",
-  "version": "2.4.0",
+  "version": "2.5.0",
   "description": "Today Sign Panel (VPN app UI) - single-port multi-protocol proxy panel based on Todaysign-Panel core",
   "main": "index.js",
   "scripts": {

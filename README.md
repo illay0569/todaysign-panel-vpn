@@ -1,7 +1,9 @@
-# Today Sign Panel — VPN App UI (v2.4.0)
+# Today Sign Panel — Chronograph UI (v2.5.0)
 
-Single-port multi-protocol proxy panel with the **Today Sign VPN app UI**
-(off-white `#F5F2EC`, white cards, black pill buttons, Earth visual, clean English).
+Single-port multi-protocol proxy panel with a **luxury chronograph identity**
+(dark charcoal dial, brushed-gold rings and tick marks around the Earth globe,
+cream Persian/English typography, instrument-panel cards, stats as gauges).
+Ocean/Forest themes keep their palettes with the same gold detailing.
 
 ## Core
 

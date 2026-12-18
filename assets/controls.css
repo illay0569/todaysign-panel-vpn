@@ -37,3 +37,144 @@ html[dir="rtl"] [dir="ltr"]{unicode-bidi:isolate}
   html[dir="rtl"] .users-counter span,html[dir="rtl"] .mob-link span{letter-spacing:0}
 }
 @media(max-width:400px){.ts-switchers select{max-width:64px}.ts-switchers .ts-lang-select{max-width:58px}}
+
+/* ===== Panel identity v2.5.0 — luxury chronograph (Ehsan's chosen design) =====
+   Dark charcoal dial, brushed-gold rings and tick marks around the globe,
+   cream typography, instrument-panel cards, stats as gauges.
+   This is the main identity (light + dark); ocean/forest keep their palettes
+   with the same gold instrument detailing. */
+:root{--gold:#C9A35C;--gold-2:#E8CF9A;--gold-deep:#8C6F35;--gold-line:rgba(201,163,92,.38)}
+:root,html[data-theme="light"],html[data-theme="dark"]{
+  --bg:#0B0B0D;--card:#141416;--card-bg:#141416;--surface:#17171A;--surface-2:#1D1D20;
+  --field:#101012;--text:#F2EAD8;--text-white:#F2EAD8;--muted:#A99F8A;
+  --line:#2E2A22;--border:#2E2A22;--border-2:#4A4232;
+  --ink:#C9A35C;--on-ink:#1A1405;--topbar:rgba(11,11,13,.92);
+  --ok:#5FC97B;--ok-bg:#17301F;--bad:#FF8A80;--bad-bg:#3A2320;
+  --warn:#E8B34B;--warn-bg:#38300F;
+  --shadow:0 1px 2px rgba(0,0,0,.5),0 18px 44px rgba(0,0,0,.45)}
+html[data-theme="dark"]{--bg:#080809;--card:#101012;--surface:#121214;--surface-2:#19191C;--topbar:rgba(8,8,9,.94)}
+html:not([data-theme]) body,html[data-theme="light"] body,html[data-theme="dark"] body{
+  background:
+    radial-gradient(1100px 520px at 78% -120px,rgba(201,163,92,.13),transparent 62%),
+    radial-gradient(900px 700px at -10% 110%,rgba(201,163,92,.06),transparent 60%),
+    var(--bg)}
+::selection{background:var(--gold);color:#1A1405}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+input:focus,select:focus,textarea:focus{border-color:var(--gold);box-shadow:0 0 0 3px rgba(201,163,92,.18)}
+
+/* Sidebar — watch case side, gold hairline */
+.sidebar{background:linear-gradient(180deg,#101012,#0B0B0D);border-inline-end:1px solid var(--gold-line)}
+html[data-theme="ocean"] .sidebar,html[data-theme="forest"] .sidebar{background:var(--surface)}
+.brand{align-items:center}
+.brand::before{content:"";width:46px;height:46px;flex:none;border-radius:50%;
+  background:url("/todaysign-assets/earth.jpg") center/cover no-repeat;
+  border:2px solid var(--gold);
+  box-shadow:0 0 0 3px #0B0B0D,0 0 0 4px var(--gold-line),0 6px 18px rgba(0,0,0,.5)}
+.brand strong{color:var(--text);letter-spacing:.01em}
+.brand strong span{color:var(--gold)}
+.brand small{letter-spacing:.14em;text-transform:uppercase}
+html[lang="fa"] .brand small{letter-spacing:0}
+.sidebar-label{color:var(--gold);opacity:.85}
+.side-link{border:1px solid transparent;color:var(--text)}
+.side-link svg{color:var(--gold)}
+.side-link:hover{background:var(--surface-2);border-color:var(--border)}
+.side-link.active{background:linear-gradient(180deg,var(--gold-2),var(--gold) 55%,#B28C44);
+  color:#1A1405;border-color:var(--gold-deep);box-shadow:0 8px 22px rgba(201,163,92,.28)}
+.side-link.active svg{color:#1A1405}
+.community-mini{border-color:var(--gold-line)}
+.sidebar-build .version{color:var(--gold);font-weight:700}
+
+/* Top bar */
+.topbar{border-bottom:1px solid var(--gold-line)}
+.avatar{background:linear-gradient(180deg,var(--gold-2),var(--gold));color:#1A1405;border:1px solid var(--gold-deep)}
+.icon-button{border-color:var(--border-2)}
+.icon-button:hover{border-color:var(--gold);color:var(--gold)}
+.breadcrumb strong{color:var(--text)}
+
+/* Hero — the chronograph dial: Earth inside gold tick ring */
+.page-heading{border:1px solid var(--gold-line);border-radius:26px;
+  background:#05070D url("/todaysign-assets/earth.jpg") center 42%/cover no-repeat;
+  box-shadow:inset 0 0 0 1px rgba(0,0,0,.6),inset 0 0 90px rgba(0,0,0,.55),0 22px 52px rgba(0,0,0,.5)}
+.page-heading::before{background:linear-gradient(to top,rgba(3,4,8,.88),rgba(3,4,8,.28) 55%,rgba(3,4,8,.12))}
+.page-heading::after{content:"";position:absolute;top:50%;inset-inline-end:-70px;
+  width:330px;height:330px;transform:translateY(-50%);border-radius:50%;pointer-events:none;
+  border:2px solid rgba(201,163,92,.75);
+  background:repeating-conic-gradient(from 0deg,rgba(232,207,154,.9) 0deg .7deg,transparent .7deg 6deg);
+  -webkit-mask:radial-gradient(closest-side,transparent 78%,#000 79%,#000 92%,transparent 93%);
+          mask:radial-gradient(closest-side,transparent 78%,#000 79%,#000 92%,transparent 93%);
+  opacity:.8}
+.page-heading h1{color:#F7F0DD}
+.page-heading .eyebrow{color:var(--gold-2)}
+.page-heading .button.secondary{background:linear-gradient(180deg,var(--gold-2),var(--gold));
+  color:#1A1405;border-color:var(--gold-deep);font-weight:750}
+
+/* Instrument cards */
+.panel,.glass{background:linear-gradient(180deg,var(--surface),var(--card));
+  border:1px solid var(--border);border-top-color:var(--gold-line);border-radius:20px}
+.card-heading h2,.section-heading h2{letter-spacing:.01em}
+.chip,.pill{border-color:var(--gold-line);color:var(--muted)}
+.server-symbol,.engine-icon{background:#0B0B0D;color:var(--gold);
+  border:1px solid var(--gold-line);border-radius:50%}
+.proto-badge{background:linear-gradient(180deg,var(--gold-2),var(--gold));color:#1A1405}
+.node-item-card,.protocol-item,.engine-item{border-top-color:var(--gold-line)}
+.detail-list>div,.resource-detail{border-top-color:var(--border)}
+
+/* Stats as gauges */
+.summary-counters>div,.metrics>div{background:radial-gradient(120% 140% at 50% 0%,var(--surface-2),var(--card));
+  border:1px solid var(--border);border-top:2px solid var(--gold);border-radius:16px}
+.summary-counters strong,.metrics strong{color:var(--text);font-variant-numeric:tabular-nums}
+.speed-value{color:var(--text);font-variant-numeric:tabular-nums}
+.teal{color:#5FC97B}.blue{color:var(--gold-2)}.violet{color:#C9B8E8}
+.memory-ring{background:conic-gradient(var(--gold) var(--pct,0%),var(--border) 0);
+  box-shadow:0 0 0 1px var(--gold-line),inset 0 0 0 1px rgba(0,0,0,.4)}
+.usage-bar-fill,.usage-track span{background:linear-gradient(90deg,var(--gold-deep),var(--gold-2))}
+.traffic-chart{background:#0D0D0F;border-color:var(--border)}
+html[data-theme="ocean"] .traffic-chart,html[data-theme="forest"] .traffic-chart{background:var(--surface-2)}
+
+/* Buttons — brushed gold primary */
+.button,.primary-button,.studio-button{background:linear-gradient(180deg,var(--gold-2),var(--gold) 55%,#B28C44);
+  color:#1A1405;border-color:var(--gold-deep);font-weight:720}
+.button.secondary,.soft-button{background:var(--surface);color:var(--text);border-color:var(--border-2)}
+.button.secondary:hover,.soft-button:hover{border-color:var(--gold);color:var(--gold-2)}
+.button.danger{background:var(--bad);border-color:var(--bad);color:#2A0E0B}
+.pill-btn.active,.segmented button[aria-pressed=true],.segmented button[aria-selected=true]{
+  background:linear-gradient(180deg,var(--gold-2),var(--gold));color:#1A1405;border-color:var(--gold-deep)}
+.segmented{background:var(--surface)}
+.toast,.cinema-toast{background:#17171A;color:var(--text);border:1px solid var(--gold-line)}
+dialog{border-color:var(--gold-line)}
+dialog::backdrop{background:rgba(4,4,6,.66)}
+.am-select-trigger,.ts-switchers select{border-color:var(--border-2)}
+.am-select-trigger:hover{border-color:var(--gold)}
+.ts-switchers-float{background:var(--card);border-color:var(--gold-line)}
+.vless-enc-toggle input{accent-color:var(--gold)}
+
+/* Login / setup — dial brand half */
+.auth-layout{border-color:var(--gold-line)}
+.auth-brand{background:#05070D url("/todaysign-assets/earth.jpg") center 34%/cover no-repeat}
+.auth-brand::before{background:linear-gradient(to top,rgba(3,4,8,.9),rgba(3,4,8,.3) 62%)}
+.auth-brand img{display:block;width:168px;height:168px;border-radius:50%;object-fit:cover;
+  border:3px solid var(--gold);
+  box-shadow:0 0 0 6px rgba(11,11,13,.85),0 0 0 7px var(--gold-line),0 18px 44px rgba(0,0,0,.55)}
+.auth-brand h2{color:#F7F0DD}
+.auth-brand h2 span{color:var(--gold)}
+.auth-eyebrow{color:var(--gold-2)}
+
+/* Subscription page — globe in its gold tick ring */
+.earth-hero.sub-earth{width:238px;height:238px;border-radius:50%;object-fit:cover;
+  border:3px solid var(--gold);margin:10px auto 22px;
+  box-shadow:0 0 0 10px rgba(11,11,13,.9),0 0 0 11px var(--gold-line),
+             0 0 0 22px rgba(11,11,13,.55),0 0 0 23px rgba(201,163,92,.22),
+             0 26px 60px rgba(0,0,0,.55)}
+.subscription-shell .brand::before{width:40px;height:40px}
+.glass{border-top-color:var(--gold-line)}
+
+/* Mobile */
+.mobile-nav-bar{background:rgba(13,13,15,.96);border:1px solid var(--gold-line)}
+.mob-link{color:#B9AE94}
+.mob-link.active{background:linear-gradient(180deg,var(--gold-2),var(--gold));color:#1A1405}
+@media(max-width:640px){
+  .page-heading::after{width:210px;height:210px;inset-inline-end:-80px;opacity:.55}
+  .earth-hero.sub-earth{width:172px;height:172px}
+  .auth-brand img{width:124px;height:124px}
+  .brand::before{width:40px;height:40px}
+}

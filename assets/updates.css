@@ -13,3 +13,10 @@
 .update-dialog-status{background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:11px 14px}
 .update-data-note{color:var(--muted);font-size:13px}
 .update-dialog-actions,.update-dialog-footer{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end;margin-top:16px;align-items:center}
+
+/* Chronograph identity v2.5.0 */
+.update-notice{background:linear-gradient(180deg,#1B1B1E,#121214);color:var(--text);border:1px solid var(--gold-line,#4A4232)}
+.update-notice p{color:var(--muted)}
+.update-notice-icon{background:#0B0B0D;color:var(--gold,#C9A35C);border:1px solid var(--gold-line,#4A4232)}
+.update-notice .button.primary{background:linear-gradient(180deg,#E8CF9A,#C9A35C);color:#1A1405;border-color:#8C6F35}
+.update-notice .icon-button{color:var(--text);border-color:var(--border-2)}
