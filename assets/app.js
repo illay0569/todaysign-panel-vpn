@@ -633,15 +633,16 @@ function updateTodaysignOverview(data) {
   const system = data.system || {}, memory = system.memory || {};
   const enabled = data.enabled || {}, engines = data.engines || {};
   const nodes = (data.nodes || []).filter(n => n && n.uri);
-  todaysignSet('overviewHost', data.domain || data.host || '—');
+  todaysignSet('overviewHost', data.publicEndpoint?.host || data.domain || data.host || '—');
   todaysignSet('serverPlatform', system.os || '—');
   todaysignSet('overviewPlatform', system.platform || '—');
   todaysignSet('homeLocation', data.location || '—');
-  todaysignSet('homePort', data.publicPort || '—');
+  todaysignSet('homePort', data.publicEndpoint?.port || data.publicPort || '—');
   todaysignSet('statUptime', todaysignDuration(data.uptime));
   todaysignSet('overviewNodes', nodes.length);
   updateTodaysignResources(system);
   updateTodaysignNetwork(data.network);
+  updateTodaysignPublicAddress(data);
   const singEnabled = Object.entries(enabled).some(([key, val]) => val && !['argo', 'vlessXhttp'].includes(key));
   [['engineSingbox', engines.singbox, singEnabled], ['engineXray', engines.xray, enabled.vlessXhttp], ['engineArgo', engines.argo, enabled.argo]].forEach(([id, running, configured]) => {
     const el = document.getElementById(id);
@@ -683,12 +684,54 @@ function updateTodaysignOverview(data) {
         : 'Off: plain VLESS links are served (current Xray apps may refuse them on a public address).');
   }
 }
+
+function updateTodaysignPublicAddress(data) {
+  const detected = data?.publicEndpoint || data?.detected || null;
+  if (detected) {
+    todaysignSet('publicEndpointUrl', detected.url || '—');
+    todaysignSet('publicEndpointSource', detected.source || '—');
+    todaysignSet('networkEndpoint', detected.url || '—');
+  }
+  const input = document.getElementById('publicAddressInput');
+  const override = data?.publicAddressOverride ?? data?.address;
+  if (input && override !== undefined && document.activeElement !== input) input.value = override || '';
+  if (data?.publicAddressEnvForced || data?.envForced) {
+    todaysignSet('publicAddressStatus', 'Fixed by environment variables (PUBLIC_URL / PUBLIC_HOST) on this host; the field below is ignored until they are removed.');
+    if (input) input.disabled = true;
+    const save = document.getElementById('savePublicAddress');
+    if (save) save.disabled = true;
+  }
+}
+document.getElementById('savePublicAddress')?.addEventListener('click', async () => {
+  const input = document.getElementById('publicAddressInput');
+  const button = document.getElementById('savePublicAddress');
+  if (!input || !button) return;
+  button.disabled = true;
+  try {
+    const prefix = '/' + (location.pathname.split('/').filter(Boolean)[0] || 'todaysign');
+    const result = await todaysignRequestJson(prefix + '/api/settings/public-address', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-todaysign-Req': '1' },
+      body: JSON.stringify({ address: input.value.trim() }), timeoutMs: 30000
+    });
+    input.value = result.address || '';
+    updateTodaysignPublicAddress(result);
+    todaysignSet('publicAddressStatus', result.address
+      ? 'Saved. Configs and the subscription link now use this address; refresh the subscription in the app.'
+      : 'Cleared. Automatic detection is active again; refresh the subscription in the app.');
+    showToast('Changes applied.');
+    if (typeof todaysignRefresh === 'function') todaysignRefresh();
+  } catch (error) {
+    todaysignSet('publicAddressStatus', error.message || 'Failed to load data.');
+    showToast(error.message || 'Failed to load data.');
+  } finally { button.disabled = false; }
+});
 let todaysignNetworkLoading = false;
 function updateTodaysignNetwork(report) {
   if (!report || todaysignNetworkLoading) return;
   todaysignSet('networkState', {pending:'Waiting for check',ok:'Server check OK',warning:'Needs check',error:'Problem with the public address'}[report.state] || '—');
   todaysignSet('networkSummary', report.message || '');
-  todaysignSet('networkEndpoint', report.endpoint || 'Not set yet');
+  todaysignSet('networkEndpoint', report.publicEndpoint?.url || report.endpoint || 'Not set yet');
+  if (report.publicEndpoint) { todaysignSet('publicEndpointUrl', report.publicEndpoint.url); todaysignSet('publicEndpointSource', report.publicEndpoint.source || '—'); }
   const list = document.getElementById('networkChecks');
   if (list) {
     list.replaceChildren();

@@ -46,6 +46,173 @@ function createNetworkSupport({ axios, Logger }) {
     return name.length <= 253 && name.includes('.') && !/(^|\.)(localhost|local|internal|test|invalid|example|replit\.dev)$/.test(name)
       && name.split('.').every(part => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(part));
   };
+
+  // ---- Public address / TLS detection (v2.4.0) ----
+  // Many one-port hosts terminate TLS at their edge and forward plain HTTP
+  // to the panel on an assigned internal PORT, e.g. the public address is
+  // https://todaysign.go.altare.global while the panel listens on :8080.
+  // Generated configs must then use port 443 + security=tls + sni/host =
+  // public host, not the internal port with plain transport. Detection
+  // precedence (highest first): env (PUBLIC_URL / PUBLIC_HOST+PUBLIC_PORT+
+  // PUBLIC_SCHEME / SUB_BASE / PUBLIC_BASE_URL / DOMAIN with scheme or
+  // port), panel Settings override, current request proxy headers,
+  // learned+persisted public origin, edge-domain/FORCE_HTTPS default,
+  // plain http://host:PORT default (direct VPS/Docker).
+  const validPort = value => {
+    const n = Number(value);
+    return Number.isInteger(n) && n >= 1 && n <= 65535 ? n : 0;
+  };
+  const defaultPortFor = scheme => scheme === 'https' ? 443 : 80;
+  function authorityParts(value) {
+    let input = String(value || '').trim();
+    if (!input || /[\s\\@]/.test(input)) return { host: '', port: 0 };
+    if (input.includes('://')) { try { input = new URL(input).host; } catch { return { host: '', port: 0 }; } }
+    input = input.split('/')[0];
+    const bracket = /^\[([^\]]+)\](?::(\d+))?$/.exec(input);
+    if (bracket) return { host: host(bracket[1]), port: validPort(bracket[2]) };
+    const match = /^(.+?):(\d+)$/.exec(input);
+    if (match && !net.isIP(input)) return { host: host(match[1]), port: validPort(match[2]) };
+    return { host: host(input), port: 0 };
+  }
+  function originString(scheme, name, port, pathname = '') {
+    const address = host(name);
+    if (!address || !['http', 'https'].includes(scheme)) return '';
+    const shown = net.isIP(address) === 6 ? '[' + address + ']' : address;
+    const suffix = port && port !== defaultPortFor(scheme) ? ':' + port : '';
+    const cleanPath = pathname && pathname !== '/' ? '/' + String(pathname).replace(/^\/+|\/+$/g, '') : '';
+    return scheme + '://' + shown + suffix + cleanPath;
+  }
+  // Normalize a user/env supplied public address to an origin string.
+  // Accepts https://host[:port][/path], host, host:port, IP[:port].
+  // Bare hostname => https (provider edge); bare IP => http on the panel
+  // port; host:port => https only for well-known TLS ports, else http.
+  // Include the scheme to remove any ambiguity. Throws on invalid input.
+  function parsePublicAddress(value, config = {}) {
+    const input = String(value || '').trim();
+    if (!input) return '';
+    if (/[\s\\]/.test(input)) throw Error('Public address must be a hostname, IP or HTTP(S) address without spaces.');
+    if (input.includes('://')) {
+      let parsed;
+      try { parsed = new URL(input); } catch { throw Error('Public address is not a valid URL.'); }
+      if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password || parsed.search || parsed.hash || parsed.port === '0' || !host(parsed.hostname))
+        throw Error('Public address must be an HTTP(S) address with a valid host/port and no credentials, query or fragment.');
+      return originString(parsed.protocol.slice(0, -1), parsed.hostname, validPort(parsed.port) || defaultPortFor(parsed.protocol.slice(0, -1)), parsed.pathname);
+    }
+    const slash = input.indexOf('/');
+    const authority = slash >= 0 ? input.slice(0, slash) : input;
+    const pathname = slash >= 0 ? input.slice(slash) : '';
+    if (pathname && !/^\/[A-Za-z0-9/_.=@-]*$/.test(pathname)) throw Error('Public address path contains unsupported characters.');
+    const parts = authorityParts(authority);
+    if (!parts.host) throw Error('Public address must contain a valid hostname or IP address.');
+    const tlsPorts = [443, 8443, 2053, 2083, 2087, 2096];
+    let scheme, port = parts.port;
+    if (config.forceHttps || edgeDomain(parts.host)) scheme = 'https';
+    else if (!port) scheme = net.isIP(parts.host) ? 'http' : 'https';
+    else scheme = tlsPorts.includes(port) ? 'https' : 'http';
+    if (!port) port = scheme === 'https' ? 443 : (validPort(config.publicPort) || 80);
+    return originString(scheme, parts.host, port, pathname);
+  }
+  // Env overrides: PUBLIC_URL (full address) wins, then PUBLIC_HOST with
+  // PUBLIC_SCHEME / PUBLIC_PORT. PUBLIC_SCHEME/PUBLIC_PORT alone are kept
+  // as modifiers (config.publicSchemeEnv/publicPortEnv) applied by
+  // resolvePublic to whatever address is detected. Throws on bad values
+  // so a typo is loud at startup instead of silently generating bad links.
+  function envPublicOrigin(env = {}, config = {}) {
+    const scheme = String(env.PUBLIC_SCHEME || '').trim().toLowerCase();
+    if (scheme && !['http', 'https'].includes(scheme)) throw Error('PUBLIC_SCHEME must be http or https.');
+    const port = env.PUBLIC_PORT === undefined || env.PUBLIC_PORT === '' ? 0 : validPort(env.PUBLIC_PORT);
+    if (env.PUBLIC_PORT && !port) throw Error('PUBLIC_PORT must be between 1 and 65535.');
+    if (env.PUBLIC_URL) {
+      const parsed = new URL(parsePublicAddress(env.PUBLIC_URL, config));
+      if (scheme) parsed.protocol = scheme + ':';
+      if (port) parsed.port = String(port);
+      return { origin: originString(parsed.protocol.slice(0, -1), parsed.hostname, validPort(parsed.port) || defaultPortFor(parsed.protocol.slice(0, -1)), parsed.pathname), via: 'PUBLIC_URL' };
+    }
+    if (env.PUBLIC_HOST) {
+      const parsed = new URL(parsePublicAddress(env.PUBLIC_HOST, config));
+      const finalScheme = scheme || parsed.protocol.slice(0, -1);
+      const finalPort = port || validPort(parsed.port) || defaultPortFor(finalScheme);
+      return { origin: originString(finalScheme, parsed.hostname, finalPort, parsed.pathname), via: 'PUBLIC_HOST' };
+    }
+    return null;
+  }
+  // Parse reverse-proxy headers of one request. Handles X-Forwarded-Proto/
+  // Host/Port, RFC 7239 Forwarded (proto=/host=), X-Forwarded-Ssl and
+  // Cloudflare cf-visitor. When proto=https and no forwarded port is given,
+  // an authority port equal to the internal panel PORT is stripped (443);
+  // a different authority port is kept as the public TLS port.
+  function forwardedInfo(headers = {}, config = {}) {
+    const first = value => String(Array.isArray(value) ? value[0] : value || '').split(',')[0].trim();
+    const forwarded = {};
+    for (const pair of first(headers.forwarded).split(';')) {
+      const eq = pair.indexOf('=');
+      if (eq > 0) forwarded[pair.slice(0, eq).trim().toLowerCase()] = pair.slice(eq + 1).trim().replace(/^"|"$/g, '');
+    }
+    let proto = (first(headers['x-forwarded-proto']) || forwarded.proto || first(headers['x-forwarded-scheme'])).toLowerCase();
+    if (!proto && /^(on|1|true|https)$/i.test(first(headers['x-forwarded-ssl']))) proto = 'https';
+    if (!proto && headers['cf-visitor']) {
+      try { proto = String(JSON.parse(first(headers['cf-visitor'])).scheme || '').toLowerCase(); } catch {}
+    }
+    if (!['http', 'https'].includes(proto)) proto = '';
+    const authority = first(headers['x-forwarded-host']) || forwarded.host || first(headers.host);
+    const parts = authorityParts(authority);
+    const forwardedPort = validPort(first(headers['x-forwarded-port']));
+    let port = 0;
+    if (proto === 'https') port = forwardedPort || (parts.port && parts.port !== validPort(config.publicPort) ? parts.port : 443);
+    else if (proto === 'http') port = forwardedPort || parts.port || 80;
+    const viaProxy = !!(headers['x-forwarded-proto'] || headers['x-forwarded-host'] || headers['x-forwarded-port'] || headers.forwarded || headers['x-forwarded-ssl'] || headers['cf-visitor']);
+    return {
+      proto, host: parts.host, port, https: proto === 'https', viaProxy,
+      origin: proto && parts.host ? originString(proto, parts.host, port) : ''
+    };
+  }
+  function resolvePublic(config = {}, name = '') {
+    const candidates = [
+      ['env', config.envPublicOrigin],
+      ['env', config.subBase],
+      ['env', config.publicBaseUrl],
+      ['settings', config.settingsPublicOrigin],
+      ['header', config.headerPublicOrigin],
+      ['learned', config.learnedPublicOrigin]
+    ];
+    let chosen = null;
+    for (const [source, value] of candidates) {
+      if (!value) continue;
+      let parsed;
+      try { parsed = new URL(parsePublicAddress(value, config)); }
+      catch (error) { if (source === 'env') throw error; continue; }
+      chosen = { source, url: parsed };
+      break;
+    }
+    if (!chosen) {
+      const fallback = host(config.forceHost && config.domain ? config.domain : name) || host(config.domain);
+      if (!fallback) return null;
+      const secure = config.forceHttps || edgeDomain(fallback);
+      const scheme = secure ? 'https' : 'http';
+      const port = secure ? 443 : (validPort(config.publicPort) || 8080);
+      chosen = { source: 'default', url: new URL(originString(scheme, fallback, port)) };
+    }
+    const url = chosen.url;
+    let source = chosen.source;
+    // FORCE_HTTPS upgrades detected (not explicitly configured) addresses;
+    // an internal/80 port is dropped in favour of 443, custom ports kept.
+    if (config.forceHttps && !['env', 'settings'].includes(source) && url.protocol === 'http:') {
+      const oldPort = validPort(url.port) || 80;
+      url.protocol = 'https:';
+      url.port = oldPort === 80 || oldPort === validPort(config.publicPort) ? '' : String(oldPort);
+    }
+    if (config.publicSchemeEnv && ['http', 'https'].includes(config.publicSchemeEnv)) {
+      url.protocol = config.publicSchemeEnv + ':';
+      source = 'env';
+    }
+    if (validPort(config.publicPortEnv)) { url.port = String(config.publicPortEnv); source = 'env'; }
+    const scheme = url.protocol.slice(0, -1);
+    const port = validPort(url.port) || defaultPortFor(scheme);
+    return {
+      url, origin: originString(scheme, url.hostname, port, url.pathname),
+      scheme, host: host(url.hostname), port, tls: scheme === 'https', source
+    };
+  }
   function configuredOrigin(value, config = {}) {
     const input = String(value || '').trim(), address = host(input);
     if (!address || net.isIP(input)) return '';
@@ -55,28 +222,32 @@ function createNetworkSupport({ axios, Logger }) {
     return input.includes('://') || parsed.port || /:\d+(?:\/|$)/.test(input) ? parsed.origin : '';
   }
   function origin(config, name) {
-    const learned = config.learnedPublicOrigin;
-    const related = learned && (host(name) === host(learned) || (config.forceHost && host(config.domain) === host(learned)));
-    const explicit = config.subBase || config.publicBaseUrl || (related ? learned : '');
-    if (explicit) {
-      const parsed = new URL(explicit);
-      if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password || parsed.search || parsed.hash) throw Error('PUBLIC_BASE_URL must be an HTTP(S) URL without credentials, a query or a fragment.');
-      return parsed;
-    }
-    const address = host(name), ipv6 = net.isIP(address) === 6 ? '[' + address + ']' : address;
-    const secure = config.forceHttps || edgeDomain(address);
-    return new URL((secure ? 'https://' : 'http://') + ipv6 + (secure ? '' : ':' + config.publicPort));
+    const resolved = resolvePublic(config, name);
+    if (resolved) return resolved.url;
+    const address = host(name) || '127.0.0.1';
+    const ipv6 = net.isIP(address) === 6 ? '[' + address + ']' : address;
+    return new URL('http://' + ipv6 + ':' + (validPort(config.publicPort) || 8080));
   }
   function linkEndpoint(config, name) {
+    let resolved = null;
+    try { resolved = resolvePublic(config, name); } catch {}
     const address = host(name);
-    let publicUrl;
-    try { publicUrl = origin(config, address); } catch {}
-    const related = publicUrl && (host(publicUrl.hostname) === address || (config.forceHost && host(config.domain) === host(publicUrl.hostname)));
-    const edge = edgeDomain(address) || (related && publicUrl.protocol === 'https:');
-    const override = process.env.LINK_PORT;
-    const port = override ? Number(override) : related ? Number(publicUrl.port || (publicUrl.protocol === 'https:' ? 443 : 80)) : edge ? 443 : config.publicPort;
-    const tls = process.env.LINK_TLS !== undefined ? ['true','1'].includes(process.env.LINK_TLS) : edge;
-    return {host:address, port, tls, sni:config.forceHost && config.domain ? config.domain : related ? host(publicUrl.hostname) : address};
+    if (!resolved) {
+      const edge = edgeDomain(address);
+      const port = process.env.LINK_PORT ? Number(process.env.LINK_PORT) : edge ? 443 : config.publicPort;
+      const tls = process.env.LINK_TLS !== undefined ? ['true','1'].includes(process.env.LINK_TLS) : edge;
+      return { host: address, port, tls, sni: address, scheme: tls ? 'https' : 'http', source: 'default', origin: '' };
+    }
+    // LINK_PORT / LINK_TLS remain explicit last-resort overrides for the
+    // config endpoint only; the subscription URL keeps the public scheme.
+    const port = process.env.LINK_PORT ? Number(process.env.LINK_PORT) : resolved.port;
+    const tls = process.env.LINK_TLS !== undefined ? ['true','1'].includes(process.env.LINK_TLS) : resolved.tls;
+    return {
+      host: config.forceHost ? host(config.forceHost) : resolved.host,
+      port, tls,
+      sni: config.forceHost && config.domain ? config.domain : resolved.host,
+      scheme: resolved.scheme, source: resolved.source, origin: resolved.origin
+    };
   }
   async function discoverIp(options = {}) {
     const request = options.request || axios.get.bind(axios);
@@ -157,15 +328,15 @@ function createNetworkSupport({ axios, Logger }) {
     snapshot() { return this.result; }
     async check(name, engines = {}, force = false) {
       const config = this.config;
-      let url;
-      try { url = origin(config, name); } catch {}
+      let url, detected = null;
+      try { detected = resolvePublic(config, name); url = detected ? detected.url : origin(config, name); } catch {}
       const key = url?.origin || String(name);
       if (this.pending?.key === key) return this.pending.promise;
       if (!force && this.result.endpoint === key && Date.now() - Date.parse(this.result.checkedAt) < 60000) return this.result;
       const run = async () => {
         const checks = [];
         const add = (id, state, message, extra = {}) => checks.push({id,state,message,...extra});
-        if (!url || !publicHost(url.hostname)) add('endpoint','error','No valid public address is set; enter the panel real base address in PUBLIC_BASE_URL or IP and the host-assigned entry port.');
+        if (!url || !publicHost(url.hostname)) add('endpoint','error','No valid public address is set; set PUBLIC_URL (or PUBLIC_BASE_URL), enter the public address in the panel Settings, or open the panel through its public HTTPS address once so it is learned.');
         else {
           add('endpoint','ok','The public address structure is valid.');
           try {
@@ -200,7 +371,7 @@ function createNetworkSupport({ axios, Logger }) {
         }
         add('iran','unverified','Access from Iran internet must be tested from the user own network; the server check does not confirm operator filtering status.');
         const state = checks.some(check=>check.state === 'error') ? 'error' : checks.some(check=>check.state === 'warning') ? 'warning' : 'ok';
-        this.result = {state,endpoint:key,checkedAt:new Date().toISOString(),checks,iranReachability:'unverified',message:state === 'ok' ? 'The public address and connection entry were checked from the server side.' : 'Review the reported items before delivering the subscription.'};
+        this.result = {state,endpoint:key,publicEndpoint:detected ? {url:detected.origin,scheme:detected.scheme,host:detected.host,port:detected.port,tls:detected.tls,source:detected.source} : null,checkedAt:new Date().toISOString(),checks,iranReachability:'unverified',message:state === 'ok' ? 'The public address and connection entry were checked from the server side.' : 'Review the reported items before delivering the subscription.'};
         return this.result;
       };
       const promise = run(); this.pending = {key,promise};
@@ -303,6 +474,6 @@ function createNetworkSupport({ axios, Logger }) {
       note: 'Recorded ping and jitter are between the server and Cloudflare edges; in clients Clash and sing-box lowest-ping IP is automatically selected from the Iran internet side.'
     };
   }
-  return {host,publicIp,publicHost,botDomain,edgeDomain,configuredOrigin,origin,linkEndpoint,discoverIp,Diagnostics,addresses,probe,scanCleanEdges,DEFAULT_CLEAN_CANDIDATES};
+  return {host,publicIp,publicHost,botDomain,edgeDomain,configuredOrigin,origin,linkEndpoint,discoverIp,Diagnostics,addresses,probe,scanCleanEdges,DEFAULT_CLEAN_CANDIDATES,parsePublicAddress,envPublicOrigin,forwardedInfo,resolvePublic,authorityParts};
 }
 module.exports = createNetworkSupport;

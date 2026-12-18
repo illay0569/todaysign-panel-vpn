@@ -1,4 +1,4 @@
-# Today Sign Panel — VPN App UI (v2.3.0)
+# Today Sign Panel — VPN App UI (v2.4.0)
 
 Single-port multi-protocol proxy panel with the **Today Sign VPN app UI**
 (off-white `#F5F2EC`, white cards, black pill buttons, Earth visual, clean English).
@@ -89,6 +89,44 @@ carry **VLESS Encryption** (`mlkem768x25519plus`) by default:
   links instead of advertising encryption it cannot decrypt. The
   bundled Xray-core is pinned to 26.11.9 for this.
 
+## Public address / TLS detection (v2.4.0)
+
+Many one-port hosts give an **HTTPS public address** (TLS terminated at the
+provider edge, e.g. `https://todaysign.go.altare.global`) while the panel
+itself listens on plain HTTP on the assigned `PORT`. Configs must then use
+port `443` (or the forwarded TLS port) with `security=tls`, `sni` and Host
+header set to the public host — not the internal port with plain transport.
+
+Detection precedence, highest first:
+
+1. **Environment**: `PUBLIC_URL=https://your-domain.example[:port]` (full
+   address), or `PUBLIC_HOST` + `PUBLIC_SCHEME` + `PUBLIC_PORT`.
+   `PUBLIC_SCHEME`/`PUBLIC_PORT` alone modify the detected address.
+   Existing `SUB_BASE` / `PUBLIC_BASE_URL` / `DOMAIN` (with scheme or port),
+   `FORCE_HTTPS=true`, `LINK_PORT` and `LINK_TLS` keep working.
+2. **Panel Settings**: Overview → *Check public connection* → *Public
+   address override* (persisted in the data directory; empty = automatic).
+3. **Proxy headers** of the current request: `X-Forwarded-Proto/Host/Port`,
+   RFC 7239 `Forwarded`, `X-Forwarded-Ssl`, Cloudflare `cf-visitor`. With
+   `proto=https` and no forwarded port, an internal authority port is
+   stripped (443); `X-Forwarded-Port` is used when present.
+4. **Learned origin**: any request carrying forwarded HTTPS (panel visit or
+   subscription fetch, no login needed) is learned and persisted, so later
+   subscription fetches without proxy headers still generate TLS configs.
+   An unauthenticated request cannot replace a different learned host.
+5. **Default**: known edge domains / `FORCE_HTTPS` → `https://host:443`;
+   otherwise plain `http://host:PORT` (direct VPS/Docker, unchanged, with
+   VLESS Encryption on plain VLESS).
+
+The Overview network card shows the detected public address and its source
+(env / settings / header / learned / default), and the network check probes
+that endpoint. Behind a provider TLS edge, gRPC and Shadowsocks-WS configs
+stay hidden (gRPC needs HTTP/2 end-to-end to the gateway, which an
+HTTP/1.1 reverse-proxy upstream cannot carry); VLESS/VMess/Trojan over
+WS/HTTPUpgrade/XHTTP use TLS to the edge (ALPN `http/1.1`, XHTTP `h2`).
+After updating, open the panel once through its public HTTPS address (or
+refresh the subscription), then refresh the subscription in the app.
+
 ## Install
 
 Docker (one port, persistent volume):
@@ -113,7 +151,9 @@ npm ci --omit=dev && PORT=8080 todaysign_DATA_DIR=/var/lib/todaysign node index.
 ```
 
 Optional env: `SETUP_KEY` (require a key on first setup), `DOMAIN`,
-`PUBLIC_BASE_URL`, `FORCE_HTTPS=true`, `LINK_PORT`, `todaysign_DATA_DIR`,
+`PUBLIC_URL` / `PUBLIC_HOST` / `PUBLIC_PORT` / `PUBLIC_SCHEME`,
+`PUBLIC_BASE_URL`, `FORCE_HTTPS=true`, `LINK_PORT`, `LINK_TLS`,
+`todaysign_DATA_DIR`,
 `todaysign_UPDATE_REPO` (see above), `ENABLE_VLESS_ENCRYPTION=false`
 (see VLESS Encryption above).
 

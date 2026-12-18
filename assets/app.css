@@ -120,6 +120,12 @@ label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
 .protocol-note,.subs-caption,.config-note,.fine-print{color:var(--muted);font-size:13px}
 .network-endpoint{font-family:ui-monospace,Consolas,monospace;background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:10px 12px;overflow-wrap:anywhere}
 .network-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.public-address-form{margin-top:16px;border-top:1px solid var(--border);padding-top:14px}
+.public-address-form label strong{display:block;font-size:14px}
+.public-address-form label small{display:block;color:var(--muted);font-size:13px;line-height:1.5;margin-top:2px}
+.public-address-row{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.public-address-row input{flex:1 1 220px;min-width:0;font:inherit;color:var(--text);background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:10px 12px;outline:none}
+.public-address-row input:focus{border-color:var(--border-2)}
 .unified-sub-card,.subs-container-card,.nodes-container-card{margin-bottom:16px}
 .unified-link-label{color:var(--muted);font-size:13px}
 .link-preview,.unified-sub-preview,.node-uri-box{background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:10px 12px;font-family:ui-monospace,Consolas,monospace;font-size:12.5px;overflow-wrap:anywhere;display:flex;gap:10px;justify-content:space-between;align-items:center}

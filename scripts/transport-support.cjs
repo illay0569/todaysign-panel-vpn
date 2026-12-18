@@ -20,6 +20,12 @@ function createTransportSupport({ Logger }) {
     const result = [], host = g.host.replace(/^\[|\]$/g,''), address = net.isIP(host) === 6 ? '['+host+']' : host;
     for (const [protocol, transport, nativeTls, flag, mode] of variants) {
       if (!g.config.enable[flag]) continue;
+      // Behind a provider TLS edge (panel itself plain HTTP) gRPC and
+      // Shadowsocks-WS stay hidden: gRPC needs HTTP/2 end-to-end to the
+      // gateway, which an HTTP/1.1 reverse-proxy upstream cannot carry
+      // (the panel's own TLS frontend handles gRPC only when it
+      // terminates TLS itself), and the SS v2ray-plugin link has no TLS
+      // variant here. WS/HTTPUpgrade/XHTTP carry TLS to the edge instead.
       if (g.edgeTls && (transport === 'grpc' || protocol === 'shadowsocks')) continue;
       if (['grpc','xhttp'].includes(transport) && !g.config.transportState?.[transport]) continue;
       const tls = nativeTls || g.edgeTls;
