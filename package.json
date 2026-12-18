@@ -1,1 +1,24 @@
-{"description":"Today Sign Panel - V2Ray/Xray subscription panel (3x-ui style), Node.js with no external dependencies","engines":{"node":">=22.5"},"license":"MIT","main":"server.js","name":"todaysign-panel","scripts":{"start":"node server.js","test":"node test/test.js"},"version":"1.0.0"}
+{
+  "name": "todaysign-panel-vpn",
+  "version": "2.0.0",
+  "description": "Today Sign Panel (VPN app UI) - single-port multi-protocol proxy panel based on Todaysign-Panel core",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "build:assets": "node scripts/sync-assets.cjs",
+    "test:configs": "node scripts/test-config-studio.cjs",
+    "test:updates": "node scripts/test-panel-updates.cjs",
+    "test": "node test/smoke.cjs"
+  },
+  "dependencies": {
+    "axios": "^1.7.7",
+    "express": "^4.21.0",
+    "ws": "^8.22.0"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "author": "Todaysign Panel",
+  "license": "MIT",
+  "homepage": "https://t.me/TodaysignVPN"
+}

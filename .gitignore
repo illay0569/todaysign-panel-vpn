@@ -1,5 +1,9 @@
-data/
 node_modules/
+.review/
+data/
+*.zip
+todaysign-data/
 .env
-*.db
+.env.*
 *.log
+docs/media/Video-original.mp4

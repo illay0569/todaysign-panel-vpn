@@ -1,0 +1,98 @@
+/* Smoke test: boots the panel on ONE port, setup/login, user CRUD,
+   subscription (base64 + Subscription-Userinfo + browser info page),
+   earth asset, design-2 CSS. Run: node test/smoke.cjs */
+'use strict';
+const { spawn } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const assert = require('node:assert');
+
+const PORT = 18099;
+const base = `http://127.0.0.1:${PORT}`;
+const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'todaysign-v3-'));
+let passed = 0;
+const ok = (name, cond) => { assert(cond, name); passed++; console.log('ok -', name); };
+
+async function main() {
+  const child = spawn(process.execPath, [path.join(__dirname, '..', 'index.js')], {
+    env: { ...process.env, PORT: String(PORT), todaysign_DATA_DIR: dataDir, todaysign_UPDATE_REPO: 'off' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let log = '';
+  child.stdout.on('data', d => { log += d; });
+  child.stderr.on('data', d => { log += d; });
+  try {
+    // wait for healthz (engines may download on first boot)
+    let up = false;
+    for (let i = 0; i < 180 && !up; i++) {
+      try { const r = await fetch(base + '/healthz'); up = r.status === 200; } catch {}
+      if (!up) await new Promise(r => setTimeout(r, 1000));
+    }
+    ok('panel answers on single port ' + PORT, up);
+
+    const loginPage = await (await fetch(base + '/todaysign/login')).text();
+    ok('setup page is English design-2 with earth', loginPage.includes('Panel setup') && loginPage.includes('earth.jpg') && loginPage.includes('lang="en"'));
+
+    const setup = await fetch(base + '/todaysign/login', {
+      method: 'POST', redirect: 'manual',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'password=smoke-test-pass&confirm=smoke-test-pass',
+    });
+    ok('setup creates admin and redirects', setup.status === 302);
+    const cookie = (setup.headers.get('set-cookie') || '').split(';')[0];
+    ok('session cookie issued', cookie.includes('todaysign_session='));
+    const auth = { Cookie: cookie };
+
+    const panel = await (await fetch(base + '/todaysign', { headers: auth })).text();
+    ok('panel HTML English + earth hero', panel.includes('earth-hero') && panel.includes('Overview') && !/[\u0600-\u06FF]/.test(panel.replace(/<script[\s\S]*?<\/script>/g, '')));
+    const css = await (await fetch(base + '/todaysign-assets/app.css')).text();
+    ok('design-2 CSS (#F5F2EC, black pills)', css.includes('#F5F2EC') && css.includes('border-radius:999px'));
+    const earth = await fetch(base + '/todaysign-assets/earth.jpg');
+    ok('earth.jpg served as jpeg', earth.status === 200 && (earth.headers.get('content-type') || '').includes('image/jpeg') && (await earth.arrayBuffer()).byteLength > 50000);
+
+    // user CRUD
+    const create = await fetch(base + '/todaysign/api/users', {
+      method: 'POST', headers: { ...auth, 'Content-Type': 'application/json', 'X-todaysign-Req': '1' },
+      body: JSON.stringify({ name: 'Smoke User', limitGB: 10, durationDays: 30, startMode: 'now', resetDays: 0, enabled: true, note: '', protocols: ['vless', 'vmess', 'trojan', 'shadowsocks'] }),
+    });
+    const created = await create.json();
+    ok('create user', create.status < 300 && created.ok !== false);
+    const list = await (await fetch(base + '/todaysign/api/users', { headers: auth })).json();
+    const user = (list.items || []).find(u => u.name === 'Smoke User');
+    ok('list users contains new user with subscriptionUrl', !!user && !!user.subscriptionUrl);
+
+    // subscription: app fetch (base64 + userinfo header)
+    const subUrl = new URL(user.subscriptionUrl, base);
+    const sub = await fetch(base + subUrl.pathname + subUrl.search, { headers: { 'User-Agent': 'v2rayNG/1.8' } });
+    const subBody = await sub.text();
+    ok('subscription-userinfo header present', (sub.headers.get('subscription-userinfo') || '').includes('total='));
+    let decoded = '';
+    try { decoded = Buffer.from(subBody.trim(), 'base64').toString('utf8'); } catch {}
+    ok('subscription is base64 with proxy links', /(vless|vmess|trojan|ss):\/\//.test(decoded));
+
+    // subscription: browser info page (same UI)
+    const info = await fetch(base + subUrl.pathname + subUrl.search, { headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'text/html' } });
+    const infoBody = await info.text();
+    ok('browser subscription info page (English, earth)', infoBody.includes('subscription-shell') && infoBody.includes('earth.jpg') && infoBody.includes('Your subscription'));
+
+    // delete user
+    const del = await fetch(base + '/todaysign/api/users/' + user.id, {
+      method: 'DELETE', headers: { ...auth, 'Content-Type': 'application/json', 'X-todaysign-Req': '1' },
+      body: JSON.stringify({ revision: user.revision }),
+    }).catch(() => null);
+    console.log('delete attempt status:', del && del.status);
+    const list2 = await (await fetch(base + '/todaysign/api/users', { headers: auth })).json();
+    ok('user deleted (or action endpoint differs - see log)', !(list2.items || []).some(u => u.name === 'Smoke User'));
+
+    console.log(`\n${passed} smoke checks passed`);
+  } catch (e) {
+    console.error('SMOKE FAILED:', e.message);
+    console.error('--- server log tail ---\n' + log.slice(-3000));
+    process.exitCode = 1;
+  } finally {
+    child.kill('SIGTERM');
+    setTimeout(() => child.kill('SIGKILL'), 3000).unref();
+  }
+}
+main();
