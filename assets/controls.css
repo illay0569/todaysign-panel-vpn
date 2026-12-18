@@ -26,3 +26,14 @@ html[dir="rtl"] .eyebrow,html[dir="rtl"] .sidebar-label{letter-spacing:0}
 html[dir="rtl"] input[type="text"],html[dir="rtl"] input[type="password"],html[dir="rtl"] input[type="number"],html[dir="rtl"] textarea{text-align:right}
 html[dir="rtl"] [dir="ltr"]{unicode-bidi:isolate}
 @media(max-width:850px){html[dir="rtl"] .workspace{margin-right:0}html[dir="rtl"] .sidebar{transform:translateX(105%)}html[dir="rtl"] .sidebar.open,html[dir="rtl"] body.drawer-open .sidebar{transform:none}}
+
+/* Mobile: compact theme/language switchers in the top bar (v2.1.1) */
+@media(max-width:640px){
+  .ts-switchers{gap:4px}
+  .ts-switchers select{padding:6px 4px;font-size:12px;max-width:76px}
+  .ts-switchers .ts-lang-select{max-width:66px}
+  .ts-switchers-float{top:10px;inset-inline-end:10px;padding:4px}
+  html[dir="rtl"] .page-heading #refreshOverview{justify-self:start}
+  html[dir="rtl"] .users-counter span,html[dir="rtl"] .mob-link span{letter-spacing:0}
+}
+@media(max-width:400px){.ts-switchers select{max-width:64px}.ts-switchers .ts-lang-select{max-width:58px}}

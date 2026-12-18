@@ -25,3 +25,5 @@
 .studio-list-toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
 @media(max-width:900px){.studio-layout{grid-template-columns:1fr}}
 @media(max-width:560px){.studio-grid{grid-template-columns:1fr}}
+
+@media(max-width:640px){.studio-card{padding:16px;border-radius:18px}.studio-actions .studio-button{flex:1 1 auto}.studio-shell{gap:12px}}

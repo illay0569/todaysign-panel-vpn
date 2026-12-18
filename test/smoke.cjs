@@ -48,6 +48,9 @@ async function main() {
     ok('panel HTML English + earth hero', panel.includes('earth-hero') && panel.includes('Overview') && !/[\u0600-\u06FF]/.test(panel.replace(/<script[\s\S]*?<\/script>/g, '')));
     const css = await (await fetch(base + '/todaysign-assets/app.css')).text();
     ok('design-2 CSS (#F5F2EC, black pills)', css.includes('#F5F2EC') && css.includes('border-radius:999px'));
+    ok('mobile polish CSS (compact hero/nav)', css.includes('Mobile polish (v2.1.1)') && css.includes('grid-template-areas:"text earth"') && css.includes('.mob-link{flex:1 1 0'));
+    const usersCss = await (await fetch(base + '/todaysign-assets/users.css')).text();
+    ok('mobile users grid (actions + counters)', usersCss.includes('.users-counter-grid{grid-template-columns:repeat(3,1fr)') && usersCss.includes('#createUser{grid-column:1/-1'));
     const earth = await fetch(base + '/todaysign-assets/earth.jpg');
     ok('earth.jpg served as jpeg', earth.status === 200 && (earth.headers.get('content-type') || '').includes('image/jpeg') && (await earth.arrayBuffer()).byteLength > 50000);
 
@@ -95,11 +98,24 @@ async function main() {
     const font = await fetch(base + '/todaysign-assets/fonts/Vazirmatn.woff2');
     ok('Vazirmatn font served locally', font.status === 200 && (await font.arrayBuffer()).byteLength > 50000);
     ok('login page loads theme/lang engine', loginPage.includes('controls.js') && loginPage.includes('todaysign-theme'));
+// in-panel update: default repo + mocked release check (no network)
+{
+  const createPanelUpdates = require('../scripts/panel-updates.cjs');
+  const { Manager, REPO } = createPanelUpdates();
+  ok('update repo defaults to illay0569/todaysign-panel-vpn', REPO === 'illay0569/todaysign-panel-vpn');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'todaysign-upd-'));
+  const mgr = new Manager({ current: '2.1.1', entry: path.join(__dirname, '..', 'index.js'), dataDir: dir,
+    fetchRelease: async () => ({ tag_name: 'v2.2.0', draft: false, prerelease: false, assets: [] }) });
+  await mgr.check(true);
+  const st = mgr.status();
+  ok('mocked update check finds newer + zipball asset', st.latest === '2.2.0' && st.newer === true && mgr.available.asset.browser_download_url.includes('/zipball/v2.2.0'));
+}
     console.log(`\n${passed} smoke checks passed`);
   } catch (e) {
     console.error('SMOKE FAILED:', e.message);
     console.error('--- server log tail ---\n' + log.slice(-3000));
     process.exitCode = 1;
+
   } finally {
     child.kill('SIGTERM');
     setTimeout(() => child.kill('SIGKILL'), 3000).unref();

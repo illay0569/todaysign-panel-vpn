@@ -202,3 +202,55 @@ dialog::backdrop{background:rgba(30,26,18,.45)}
   .auth-form{padding:24px 22px 30px}
 }
 @media(max-width:640px){.overview-grid{grid-template-columns:1fr}.bandwidth-card,.network-card,.protocols-card{grid-column:span 1}.page-heading{align-items:center}}
+
+/* ===== Mobile polish (v2.1.1) — compact hero/topbar/nav on phones ===== */
+@media(max-width:640px){
+  body{font-size:14.5px}
+  .main-content{padding:14px 12px 92px}
+  .topbar{padding:8px 10px;gap:8px}
+  .breadcrumb{gap:6px;min-width:0}
+  .breadcrumb>span,.breadcrumb>i{display:none}
+  .breadcrumb strong{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .top-actions{gap:6px;flex:none}
+  .connection-state #connectionLabel,.top-divider{display:none}
+  .icon-button{width:34px;height:34px}
+  .avatar{width:32px;height:32px;font-size:13px}
+  .page-heading{display:grid;grid-template-columns:1fr auto;grid-template-areas:"text earth" "update update";align-items:center;gap:8px 12px;margin:2px 0 14px}
+  .page-heading>div{grid-area:text;min-width:0}
+  .page-heading .earth-hero{grid-area:earth;width:64px;height:64px;border-width:3px}
+  .page-heading h1{font-size:22px;line-height:1.2;margin:0 0 3px}
+  .page-heading p{font-size:13.5px;max-width:none}
+  .eyebrow{font-size:10px;letter-spacing:.13em;margin-bottom:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .page-heading #refreshOverview{grid-area:update;justify-self:start;padding:8px 16px;font-size:13.5px}
+  .panel,.glass{padding:16px;border-radius:18px}
+  .card-heading,.section-heading{margin-bottom:10px}
+  .section-top-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+  .summary-counters{grid-template-columns:repeat(3,1fr);gap:8px}
+  .summary-counters>div{padding:10px 4px}
+  .summary-counters strong{font-size:17px}
+  .usage-cards{grid-template-columns:1fr 1fr;gap:10px}
+  .usage-cards>.usage-card:last-child{grid-column:1/-1}
+  .nodes-grid,.protocol-grid{grid-template-columns:1fr}
+  .nodes-toolbar input[type=search]{min-width:0;flex:1 1 100%}
+  .nodes-toolbar select,.nodes-toolbar .button{flex:1 1 auto}
+  .sub-smart-controls select,.sub-smart-controls .button{flex:1 1 100%;width:100%}
+  .sub-action-group input{flex:1 1 auto;min-width:0;width:auto}
+  .network-actions .button{width:100%}
+  .memory-ring{width:76px;height:76px}
+  .memory-ring>div{width:58px;height:58px}
+  .speed-value{font-size:21px}
+  .mobile-nav-bar{left:8px;right:8px;bottom:8px;padding:6px 4px}
+  .mob-link{flex:1 1 0;min-width:0;padding:6px 2px;font-size:9.5px;line-height:1.15;gap:2px}
+  .mob-link span{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mob-link svg{width:19px;height:19px}
+  .mob-link.active{font-weight:700}
+  .footer{display:flex;flex-wrap:wrap;gap:4px 12px;justify-content:center;text-align:center;color:var(--muted);font-size:12.5px;padding:0 8px 6px}
+  dialog{padding:18px}
+  .update-notice{flex-wrap:wrap;padding:14px}
+}
+@media(max-width:400px){
+  .page-heading h1{font-size:20px}
+  .page-heading .earth-hero{width:54px;height:54px}
+  .mob-link{font-size:9px}
+  .summary-counters span,.summary-counters small{font-size:11px}
+}

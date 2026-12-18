@@ -1,4 +1,4 @@
-# Today Sign Panel — VPN App UI (v2.1.0)
+# Today Sign Panel — VPN App UI (v2.1.1)
 
 Single-port multi-protocol proxy panel with the **Today Sign VPN app UI**
 (off-white `#F5F2EC`, white cards, black pill buttons, Earth visual, clean English).
@@ -9,9 +9,23 @@ Built on the core of [illay0569/Todaysign-Panel](https://github.com/illay0569/To
 v1.12.1 (MIT, see `LICENSE` — original copyright notices kept). The backend/core
 behavior is kept; only the UI layer was replaced (embedded assets in `index.js`,
 source in `assets/`, re-embedded with `npm run build:assets`) and UI text translated
-to English. Two deliberate changes: version is `2.0.0`, and in-panel self-update is
-**off by default** (an upstream update would overwrite this UI) — set
-`todaysign_UPDATE_REPO=owner/repo` to re-enable it against a compatible release repo.
+to English.
+
+## In-panel update (v2.1.1)
+
+The panel's **Update** button is enabled by default and checks
+[`illay0569/todaysign-panel-vpn`](https://github.com/illay0569/todaysign-panel-vpn)
+releases. When a newer release exists it downloads it (uploaded
+`todaysign-Panel-v<version>.zip` asset when present, otherwise the release
+tag's source zipball), validates version/package, installs dependencies,
+backs up `auth.json`/`state.json`/`users.json`/`traffic.json`/
+`custom-configs.json`, restarts into the new version and rolls back on
+failure — data, users and subscription links are preserved. Each new version
+must be published as a GitHub release (tag `v<version>`) on that repo for the
+button to offer it. Override with `todaysign_UPDATE_REPO=owner/repo`, or
+disable with `todaysign_UPDATE_REPO=off`. One-click apply needs the default
+launcher (supervised run); otherwise the dialog explains why and links the
+release page.
 
 Stack: Node.js ≥ 18, Express + `ws` (only runtime deps). On first boot the panel
 downloads and verifies the **sing-box** and **Xray-core** engines (and can use a

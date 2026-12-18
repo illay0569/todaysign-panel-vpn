@@ -2,7 +2,7 @@ function createPanelUpdates() {
   const fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto');
   const zlib = require('zlib'), vm = require('vm'), Module = require('module');
   const { spawn } = require('child_process');
-  const REPO = 'TodaysignVPN-Main/todaysign-Panel', RESTART = 75, CHECK_INTERVAL = 60 * 60000;
+  const REPO = 'illay0569/todaysign-panel-vpn', RESTART = 75, CHECK_INTERVAL = 60 * 60000;
   const VERSION = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
   const normalize = value => VERSION.test(String(value)) ? String(value).replace(/^v/, '') : '';
   const newer = (a, b) => {
@@ -134,7 +134,10 @@ function createPanelUpdates() {
       const version=normalize(raw.tag_name), name='todaysign-Panel-v'+version+'.zip';
       const url='https://github.com/'+this.repo+'/releases/download/'+encodeURIComponent(raw.tag_name)+'/'+name;
       const asset=(raw.assets||[]).find(a=>a.name===name&&a.state==='uploaded'&&a.browser_download_url===url);
-      return {version,tag:raw.tag_name,url:'https://github.com/'+this.repo+'/releases/tag/'+encodeURIComponent(raw.tag_name),asset:asset&&/^sha256:[a-f0-9]{64}$/.test(asset.digest||'')&&asset.size>0&&asset.size<=32*1024*1024?{name:asset.name,digest:asset.digest,size:asset.size,browser_download_url:url}:null,raw};
+      const zipAsset=asset&&/^sha256:[a-f0-9]{64}$/.test(asset.digest||'')&&asset.size>0&&asset.size<=32*1024*1024?{name:asset.name,digest:asset.digest,size:asset.size,browser_download_url:url}:null;
+      // No uploaded zip asset: fall back to the release tag's source zipball from GitHub.
+      const sourceAsset={name:'source-'+version+'.zip',digest:'',size:0,browser_download_url:'https://api.github.com/repos/'+this.repo+'/zipball/'+encodeURIComponent(raw.tag_name)};
+      return {version,tag:raw.tag_name,url:'https://github.com/'+this.repo+'/releases/tag/'+encodeURIComponent(raw.tag_name),asset:zipAsset||sourceAsset,raw};
     }
     async check(fresh=false){
       if(!this.enabled)return;
@@ -178,12 +181,13 @@ function createPanelUpdates() {
       const target={version:release.version,id:release.version+'-'+crypto.randomBytes(6).toString('hex')},directory=this.directory(target);
       try {
         const bytes=await this.download(release.asset);
-        if(bytes.length!==release.asset.size||'sha256:'+crypto.createHash('sha256').update(bytes).digest('hex')!==release.asset.digest)throw issue('DIGEST_MISMATCH','The downloaded file does not match the release; the current panel was kept.');
-        const files=unzip(bytes),required=['index.js','package.json','package-lock.json'];
+        if(release.asset.digest&&(bytes.length!==release.asset.size||'sha256:'+crypto.createHash('sha256').update(bytes).digest('hex')!==release.asset.digest))throw issue('DIGEST_MISMATCH','The downloaded file does not match the release; the current panel was kept.');
+        let files=unzip(bytes);const required=['index.js','package.json','package-lock.json'];
+        if(!files.has('index.js')){const prefix=[...files.keys()].find(n=>n.endsWith('/index.js'));if(prefix){const root=prefix.slice(0,-'index.js'.length);const stripped=new Map();for(const[n,d]of files)if(n.startsWith(root))stripped.set(n.slice(root.length),d);files=stripped;}}
         if(required.some(name=>!files.has(name)))throw issue('PACKAGE_INVALID','The installer package is incomplete.');
         const code=files.get('index.js').toString('utf8');
         const manifest=JSON.parse(files.get('package.json')),lock=JSON.parse(files.get('package-lock.json'));
-        if(!code.includes("const todaysign_VERSION = '"+release.version+"';")||manifest.version!==release.version||manifest.name!=='todaysign-panel'||lock.version!==release.version||lock.packages?.['']?.version!==release.version)throw issue('VERSION_MISMATCH','The package file version does not match the release.');
+        if(!code.includes("const todaysign_VERSION = '"+release.version+"';")||manifest.version!==release.version||!['todaysign-panel','todaysign-panel-vpn'].includes(manifest.name)||lock.version!==release.version||lock.packages?.['']?.version!==release.version)throw issue('VERSION_MISMATCH','The package file version does not match the release.');
         new vm.Script(Module.wrap(code),{filename:'index.js'});
         this.ensureHome();fs.mkdirSync(directory,{mode:0o700});
         // The standalone entry embeds its assets and runtime. Only code and manifests are needed.
