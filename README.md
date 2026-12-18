@@ -1,4 +1,4 @@
-# Today Sign Panel — VPN App UI (v2.2.0)
+# Today Sign Panel — VPN App UI (v2.3.0)
 
 Single-port multi-protocol proxy panel with the **Today Sign VPN app UI**
 (off-white `#F5F2EC`, white cards, black pill buttons, Earth visual, clean English).

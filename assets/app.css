@@ -260,3 +260,44 @@ dialog::backdrop{background:rgba(30,26,18,.45)}
 .vless-enc-toggle input{margin-top:3px;width:18px;height:18px;accent-color:#111;flex:none}
 .vless-enc-toggle strong{display:block;font-size:14px}
 .vless-enc-toggle small{display:block;color:var(--muted);font-size:13px;line-height:1.5;margin-top:2px}
+
+/* ===== Panel identity v2.3.0 — approved design 1 refined =====
+   Earth horizon band across the top, warm cream sheet, black pills,
+   white cards with warm shadows. Family with the app, distinct panel. */
+body{background:var(--bg)}
+.sidebar{background:var(--bg);border-inline-end:1px solid var(--border)}
+.brand strong{font-size:21px}
+.side-link{border-radius:14px;padding:11px 13px}
+.side-link.active{border-radius:999px;box-shadow:0 6px 16px rgba(30,25,15,.18)}
+.community-mini{background:var(--card);border-radius:18px}
+.page-heading{position:relative;overflow:hidden;border-radius:28px;min-height:218px;
+  padding:34px 36px;align-items:flex-end;color:#fff;margin:4px 0 22px;
+  background:#070D1A url("/todaysign-assets/earth.jpg") center 38%/cover no-repeat;
+  box-shadow:0 18px 44px rgba(20,24,40,.28)}
+.page-heading::before{content:"";position:absolute;inset:0;
+  background:linear-gradient(to top,rgba(4,8,18,.82),rgba(4,8,18,.18) 55%,rgba(4,8,18,.05))}
+.page-heading>*{position:relative;z-index:1}
+.page-heading .earth-hero{display:none}
+.page-heading h1{font-size:34px;color:#fff;letter-spacing:-.02em}
+.page-heading p{color:rgba(255,255,255,.82);font-size:15.5px;max-width:620px}
+.page-heading .eyebrow{color:rgba(255,255,255,.72)}
+.page-heading .button.secondary{background:#fff;color:#111;border-color:#fff;padding:11px 22px}
+.panel,.glass{border-radius:22px;box-shadow:0 1px 2px rgba(60,50,30,.05),0 14px 34px rgba(60,50,30,.07)}
+.summary-counters>div,.protocol-item,.engine-item{border-radius:16px}
+.node-item-card{border-radius:18px}
+.auth-layout{border-radius:28px}
+.auth-brand{background:#070D1A url("/todaysign-assets/earth.jpg") center 30%/cover no-repeat;color:#fff;position:relative;overflow:hidden}
+.auth-brand::before{content:"";position:absolute;inset:0;background:linear-gradient(to top,rgba(4,8,18,.85),rgba(4,8,18,.15) 60%)}
+.auth-brand>*{position:relative;z-index:1}
+.auth-brand img{display:none}
+.auth-brand h2{color:#fff;font-size:34px}
+.auth-brand h2 span{color:rgba(255,255,255,.75)}
+.auth-brand p{color:rgba(255,255,255,.82)}
+.auth-eyebrow{color:rgba(255,255,255,.7)}
+@media(max-width:640px){
+  .page-heading{min-height:168px;padding:22px;border-radius:22px;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-end;gap:12px}
+  .page-heading h1{font-size:25px}
+  .page-heading p{font-size:13.5px}
+  .page-heading #refreshOverview{align-self:flex-start;padding:8px 18px}
+  .auth-brand{min-height:190px;justify-content:flex-end}
+}
