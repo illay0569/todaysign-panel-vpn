@@ -1,10 +1,10 @@
 .update-notice[hidden]{display:none!important}
-.update-notice{display:flex;align-items:center;gap:14px;margin:0 0 20px;padding:16px 18px;background:#111;color:#fff;border-radius:20px;box-shadow:var(--shadow)}
+.update-notice{display:flex;align-items:center;gap:14px;margin:0 0 20px;padding:16px 18px;background:var(--ink);color:var(--on-ink);border-radius:20px;box-shadow:var(--shadow)}
 .update-notice p{color:#CFC9B8;margin:2px 0 0;font-size:13.5px}
 .update-notice-copy{flex:1;min-width:0}
-.update-notice-icon{width:42px;height:42px;border-radius:50%;background:#fff;color:#111;display:grid;place-items:center;flex:none}
-.update-notice .button.primary{background:#fff;color:#111;border-color:#fff}
-.update-notice .icon-button{background:transparent;color:#fff;border-color:#444}
+.update-notice-icon{width:42px;height:42px;border-radius:50%;background:var(--card);color:var(--ink);display:grid;place-items:center;flex:none}
+.update-notice .button.primary{background:var(--card);color:var(--ink);border-color:var(--on-ink)}
+.update-notice .icon-button{background:transparent;color:var(--on-ink);border-color:#444}
 .update-dialog{width:520px}
 .update-version-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}
 .update-version-grid>div{background:var(--surface-2);border:1px solid var(--border);border-radius:14px;padding:13px}

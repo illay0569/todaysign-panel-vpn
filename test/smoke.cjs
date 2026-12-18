@@ -85,6 +85,16 @@ async function main() {
     const list2 = await (await fetch(base + '/todaysign/api/users', { headers: auth })).json();
     ok('user deleted (or action endpoint differs - see log)', !(list2.items || []).some(u => u.name === 'Smoke User'));
 
+
+    // themes + Persian language (v2.1.0)
+    const controlsJs = await (await fetch(base + '/todaysign-assets/controls.js')).text();
+    ok('theme engine: light/dark/ocean/forest/auto', ['light','dark','ocean','forest','auto'].every(t => controlsJs.includes("'"+t+"'")) && controlsJs.includes('prefers-color-scheme'));
+    ok('Persian dictionary + RTL + Jalali in engine', controlsJs.includes('نمای کلی') && controlsJs.includes("'rtl'") && controlsJs.includes('fa-IR-u-ca-persian') && controlsJs.includes('todaysign-lang'));
+    const controlsCss = await (await fetch(base + '/todaysign-assets/controls.css')).text();
+    ok('theme CSS vars + RTL rules + Vazirmatn', controlsCss.includes('[data-theme="dark"]') && controlsCss.includes('[data-theme="ocean"]') && controlsCss.includes('[dir="rtl"]') && controlsCss.includes('Vazirmatn'));
+    const font = await fetch(base + '/todaysign-assets/fonts/Vazirmatn.woff2');
+    ok('Vazirmatn font served locally', font.status === 200 && (await font.arrayBuffer()).byteLength > 50000);
+    ok('login page loads theme/lang engine', loginPage.includes('controls.js') && loginPage.includes('todaysign-theme'));
     console.log(`\n${passed} smoke checks passed`);
   } catch (e) {
     console.error('SMOKE FAILED:', e.message);

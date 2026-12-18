@@ -1,4 +1,4 @@
-# Today Sign Panel — VPN App UI (v2.0.0)
+# Today Sign Panel — VPN App UI (v2.1.0)
 
 Single-port multi-protocol proxy panel with the **Today Sign VPN app UI**
 (off-white `#F5F2EC`, white cards, black pill buttons, Earth visual, clean English).
@@ -92,3 +92,16 @@ npm run test:configs  # reference config-studio suite (needs todaysign_TEST_SING
 ## License
 
 MIT. Based on Todaysign-Panel © 2026 illay0569 / TodaysignVPN-Main.
+
+## Themes and languages (v2.1.0)
+
+- **Themes:** Light (default, Today Sign VPN design 2), Dark, Ocean, Forest,
+  and Auto (follows the device `prefers-color-scheme`). Switcher is in the
+  panel top bar, on the login page, and on the subscription info page;
+  the choice is saved in the browser (`localStorage`).
+- **Languages:** English (default; Persian browsers start in Persian) and
+  Persian (فارسی) with full RTL layout, bundled Vazirmatn font (OFL, served
+  locally — no CDN), Jalali dates and Persian digits where dates are shown.
+  Language switcher sits next to the theme switcher and is saved per browser.
+  The subscription info page is bilingual too; subscription links/formats
+  for apps are unchanged.
