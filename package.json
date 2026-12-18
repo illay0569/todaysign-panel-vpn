@@ -1,0 +1,1 @@
+{"description":"Today Sign Panel - V2Ray/Xray subscription panel (3x-ui style), Node.js with no external dependencies","engines":{"node":">=22.5"},"license":"MIT","main":"server.js","name":"todaysign-panel","scripts":{"start":"node server.js","test":"node test/test.js"},"version":"1.0.0"}
